@@ -1,0 +1,19 @@
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+.mypy_cache/
+
+# Node / Vite build outputs
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
