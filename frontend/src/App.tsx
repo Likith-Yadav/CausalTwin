@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, Loader2, Radio } from "lucide-react";
+import { AlertCircle, Radio } from "lucide-react";
 import {
   advanceStreamTick,
   fetchBenchmarks,
@@ -13,8 +13,10 @@ import { AnalyticsDashboard } from "./components/AnalyticsCharts";
 import { DataStudio } from "./components/DataStudio";
 import { HeaderBar, type ActiveTab } from "./components/HeaderBar";
 import { LandingPage } from "./components/LandingPage";
+import { LeftRail } from "./components/LeftRail";
 import { buildPresenterSteps, PresenterOverlay } from "./components/PresenterOverlay";
 import { ProductTour } from "./components/ProductTour";
+import { SixStageLoader } from "./components/SixStageLoader";
 import { TwinWorkspace } from "./components/TwinWorkspace";
 import { WhiteBoxPipeline } from "./components/WhiteBoxPipeline";
 import type {
@@ -24,6 +26,17 @@ import type {
   PresetItem,
   RecommendationResponse,
 } from "./types/causal";
+
+export interface AnalysisHistoryEntry {
+  datasetId: string;
+  name: string;
+  kind: string;
+  rows: number;
+  causalEdges: number;
+  prunedEdges: number;
+  failureProb: number;
+  analyzedAt: string;
+}
 
 const DEFAULT_OPTIONS: AnalysisOptions = {
   alpha: 0.05,
@@ -84,6 +97,7 @@ export function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingLabel, setLoadingLabel] = useState<string>("Constructing Structural Causal Twin…");
   const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<AnalysisHistoryEntry[]>([]);
   const loadSeqRef = useRef<number>(0);
 
   const markTourSeen = () => {
@@ -150,6 +164,24 @@ export function App() {
     setBaselineIndex(res.overview.baseline_incident_index);
     setEmergingKeys([]);
     setStreamBanner(null);
+    const stamp = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    setHistory((prev) => {
+      const entry: AnalysisHistoryEntry = {
+        datasetId: res.overview.dataset_id,
+        name: res.overview.name,
+        kind: res.overview.kind,
+        rows: res.overview.rows,
+        causalEdges: res.causal_edges.length,
+        prunedEdges: res.pruned_edges.length,
+        failureProb: res.overview.current_failure_prob,
+        analyzedAt: stamp,
+      };
+      return [entry, ...prev.filter((h) => h.datasetId !== entry.datasetId)].slice(0, 6);
+    });
   };
 
   useEffect(() => {
@@ -389,91 +421,97 @@ export function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22 }}
-            className="min-h-screen text-zinc-100"
+            className="flex min-h-screen bg-[#0B0C0B] text-[#F4F4F0]"
           >
-            <HeaderBar
-              presets={presets}
-              activePresetId={activePresetId}
-              overview={analysis?.overview || null}
+            <LeftRail
               activeTab={activeTab}
               onSelectTab={(tab) => navigateRoute(false, tab, presenterActive)}
-              onSelectPreset={handleSelectPreset}
-              onOpenCustomTab={() => navigateRoute(false, "studio", presenterActive)}
               onGoHome={() => {
                 setIsStreaming(false);
                 setTourOpen(false);
                 navigateRoute(true, "twin", false);
               }}
               onOpenGuide={handleLaunchTour}
-              presenterActive={presenterActive}
-              onTogglePresenter={() => {
-                const next = !presenterActive;
-                if (next) {
-                  setTourOpen(false);
-                  setPresenterStep(0);
-                }
-                navigateRoute(false, next ? "twin" : activeTab, next);
-              }}
-              loading={loading}
+              trapCount={
+                analysis
+                  ? analysis.baseline_vs_causal.filter((b) => Boolean(b.trap_warning)).length
+                  : 0
+              }
             />
 
-            <main
-              className={
-                activeTab === "twin"
-                  ? "relative mx-auto max-w-[1600px] px-4 py-2"
-                  : "relative mx-auto max-w-[1600px] space-y-3 px-4 py-3.5 pb-24"
-              }
-            >
-              {loading && analysis && (
-                <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#06070B]/75 backdrop-blur-sm">
-                  <div className="glass-card flex max-w-md flex-col items-center gap-3 rounded-2xl border border-indigo-500/40 bg-[#0B0E1A] px-6 py-5 text-center shadow-2xl">
-                    <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
-                    <div>
-                      <div className="font-display text-sm font-bold text-white">
-                        {loadingLabel}
-                      </div>
-                      <p className="mt-1 font-mono text-[11px] text-zinc-400">
-                        Aligning telemetry · Pruning spurious traps · Fitting SCM &amp; counterfactuals
-                      </p>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <HeaderBar
+                presets={presets}
+                activePresetId={activePresetId}
+                overview={analysis?.overview || null}
+                activeTab={activeTab}
+                onSelectTab={(tab) => navigateRoute(false, tab, presenterActive)}
+                onSelectPreset={handleSelectPreset}
+                onOpenCustomTab={() => navigateRoute(false, "studio", presenterActive)}
+                onGoHome={() => {
+                  setIsStreaming(false);
+                  setTourOpen(false);
+                  navigateRoute(true, "twin", false);
+                }}
+                onOpenGuide={handleLaunchTour}
+                presenterActive={presenterActive}
+                onTogglePresenter={() => {
+                  const next = !presenterActive;
+                  if (next) {
+                    setTourOpen(false);
+                    setPresenterStep(0);
+                  }
+                  navigateRoute(false, next ? "twin" : activeTab, next);
+                }}
+                loading={loading}
+              />
+
+              <main
+                className={
+                  activeTab === "twin"
+                    ? "relative mx-auto w-full max-w-[1520px] flex-1 px-4 py-2"
+                    : "relative mx-auto w-full max-w-[1520px] flex-1 space-y-4 px-5 py-4 pb-24"
+                }
+              >
+                {loading && analysis && (
+                  <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0B0C0B]/85 px-4 backdrop-blur-sm">
+                    <SixStageLoader label={loadingLabel} />
+                  </div>
+                )}
+                {error && (
+                  <div className="flex items-center justify-between rounded-md border border-rose-400/40 bg-[#1B1215] px-4 py-2.5 text-[12px] text-rose-200">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 text-rose-400" />
+                      <span>{error}</span>
                     </div>
+                    <button onClick={() => setError(null)} className="underline">
+                      Dismiss
+                    </button>
                   </div>
-                </div>
-              )}
-              {error && (
-                <div className="flex items-center justify-between rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-2.5 text-xs text-rose-200">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 text-rose-400" />
-                    <span>{error}</span>
-                  </div>
-                  <button onClick={() => setError(null)} className="underline">
-                    Dismiss
-                  </button>
-                </div>
-              )}
+                )}
 
-              {streamBanner && (
-                <div className="flex items-center justify-between rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-2 text-xs text-amber-200">
-                  <div className="flex items-center gap-2">
-                    <Radio className="h-4 w-4 animate-pulse text-amber-400" />
-                    <span>{streamBanner}</span>
-                    {emergingKeys.length > 0 && (
-                      <span className="font-mono text-amber-300">
-                        Updated: {emergingKeys.join(", ")}
-                      </span>
-                    )}
+                {streamBanner && (
+                  <div className="flex items-center justify-between rounded-md border border-amber-400/40 bg-[#1A160D] px-4 py-2 text-[12px] text-amber-200">
+                    <div className="flex items-center gap-2">
+                      <Radio className="h-4 w-4 animate-pulse text-amber-400" />
+                      <span>{streamBanner}</span>
+                      {emergingKeys.length > 0 && (
+                        <span className="font-mono text-amber-300">
+                          Updated: {emergingKeys.join(", ")}
+                        </span>
+                      )}
+                    </div>
+                    <button onClick={() => setStreamBanner(null)} className="underline">
+                      Close
+                    </button>
                   </div>
-                  <button onClick={() => setStreamBanner(null)} className="underline">
-                    Close
-                  </button>
-                </div>
-              )}
+                )}
 
-              {loading && !analysis ? (
-                <div className="flex h-[65vh] flex-col items-center justify-center gap-3">
-                  <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
-                  <p className="text-sm text-zinc-300">Constructing Structural Causal Twin…</p>
-                </div>
-              ) : (
+                {loading && !analysis ? (
+                  <div className="flex h-[68vh] items-center justify-center px-4">
+                    <SixStageLoader label={loadingLabel} />
+                  </div>
+                ) : (
                 analysis && (
                   <>
                     {activeTab === "twin" && (
@@ -514,6 +552,8 @@ export function App() {
                         }}
                         options={options}
                         onReanalyzeOptions={handleReanalyze}
+                        history={history}
+                        onSelectHistoryPreset={(id) => handleSelectPreset(id)}
                       />
                     )}
 
@@ -523,7 +563,8 @@ export function App() {
                   </>
                 )
               )}
-            </main>
+              </main>
+            </div>
 
             <PresenterOverlay
               active={presenterActive}

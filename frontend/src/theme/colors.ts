@@ -1,0 +1,60 @@
+// Unified 5-Color Semantic System across ALL graphs, charts, 3D depth, and explanations
+export const SEMANTIC = {
+  cause: {
+    hex: "#818cf8",
+    solid: "#6366f1",
+    numHex: 0x818cf8,
+    fill: "#15172b",
+    border: "#6366f1",
+    text: "#c7d2fe",
+    label: "Cause / Lever",
+  },
+  mitigator: {
+    hex: "#34d399",
+    solid: "#10b981",
+    numHex: 0x34d399,
+    fill: "#0b2219",
+    border: "#10b981",
+    text: "#6ee7b7",
+    label: "Mitigator / Verified Fix",
+  },
+  trap: {
+    hex: "#fb7185",
+    solid: "#f43f5e",
+    numHex: 0xfb7185,
+    fill: "#261116",
+    border: "#f43f5e",
+    text: "#fda4af",
+    label: "Trap / Symptom",
+  },
+  event: {
+    hex: "#fbbf24",
+    solid: "#f59e0b",
+    numHex: 0xfbbf24,
+    fill: "#241a0a",
+    border: "#f59e0b",
+    text: "#fde68a",
+    label: "Event / Shock",
+  },
+  neutral: {
+    hex: "#94a3b8",
+    mutedBar: "#475569",
+    numHex: 0x94a3b8,
+    fill: "#161817",
+    border: "#475569",
+    text: "#cbd5e1",
+    label: "External / Neutral",
+  },
+} as const;
+
+export const SURFACE = {
+  canvas: "#0B0C0B",
+  well: "#0E100F",
+  card: "#131514",
+  elevated: "#1A1D1B",
+  border: "#262928",
+  borderStrong: "#383D3B",
+  textPrimary: "#F4F4F0",
+  textSecondary: "#CBD5E1",
+  textMuted: "#94A3B8",
+} as const;

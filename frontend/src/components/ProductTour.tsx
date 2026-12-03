@@ -1,88 +1,95 @@
-import React, { useLayoutEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Compass, Sparkles, X } from "lucide-react";
+import React, { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, Compass, X } from "lucide-react";
 
 export interface TourStep {
   id: string;
   selector: string;
-  badge: string;
+  areaLabel: string;
   title: string;
   whatItIs: string;
   usedFor: string;
-  preferredSide?: "bottom" | "top" | "left" | "right";
 }
 
 export const WORKSPACE_TOUR_STEPS: TourStep[] = [
   {
-    id: "dataset-picker",
+    id: "dataset",
     selector: '[data-tour="dataset-picker"]',
-    badge: "Datasets & Custom Upload",
+    areaLabel: "Datasets & Custom Upload",
     title: "System & Benchmark Switcher",
-    whatItIs: "Selector for all built-in Digital Twins, the UCI AI4I 2020 Public Benchmark, and your own uploaded CSV/JSON files.",
-    usedFor: "Switch between CNC Turbine, Cloud K8s, EV Battery, or upload any custom dataset to verify causal discovery across domains.",
-    preferredSide: "bottom",
+    whatItIs:
+      "Selector for built-in Digital Twins, the UCI AI4I 2020 Public Benchmark, and custom uploaded CSV/JSON files.",
+    usedFor:
+      "Switch cleanly between CNC Turbine, Cloud K8s, and EV Battery or jump into CSV upload via the adjacent tools menu.",
   },
   {
-    id: "nav-tabs",
+    id: "tabs",
     selector: '[data-tour="nav-tabs"]',
-    badge: "Navigation Routes",
-    title: "Four Focused Views (/twin, /charts, /data, /how-it-works)",
-    whatItIs: "Routed navigation bar across every major screen in CausalTwin.",
-    usedFor: "Explore the 2D/3D Graph here in Twin Workspace, inspect Recharts comparisons in Charts & Traps, scrub timelines in Data & Upload, or audit math in How It Works.",
-    preferredSide: "bottom",
+    areaLabel: "Left Navigation Rail",
+    title: "Primary Route Views",
+    whatItIs:
+      "Persistent architectural rail switching across Twin Workspace, Charts & Traps, Data & Upload, and How It Works.",
+    usedFor:
+      "Inspect correlation traps, upload new telemetry, or audit every learned formula and 8-seed ablation.",
   },
   {
-    id: "risk-banner",
+    id: "banner",
     selector: '[data-tour="risk-banner"]',
-    badge: "Hero KPI & 3-Act Flow",
-    title: "Live Incident Risk, Diagnosis Steps & Fix Status",
-    whatItIs: "Top diagnostic banner showing unmitigated incident risk, 3-step story progress, and counterfactual fix verification once applied.",
-    usedFor: "Follow 1. Spot Traps → 2. Trace Causes → 3. Minimal Fix without spoiling the answer beforehand, or launch 3D Explorer and Apply Minimal Fix.",
-    preferredSide: "bottom",
+    areaLabel: "Incident Action Header",
+    title: "Live Risk, Oracle Badge & Single Fix CTA",
+    whatItIs:
+      "Shows baseline vs. counterfactual failure risk, independent true-simulator Oracle validation, and the Apply Minimal Fix trigger.",
+    usedFor:
+      "Verify whether a recommendation truly cures incidents in the underlying simulator and execute surgery in one click.",
   },
   {
-    id: "graph-modes",
+    id: "modes",
     selector: '[data-tour="graph-modes"]',
-    badge: "Correlation vs. Causality",
-    title: "Graph Modes & 3D Spatial Explorer",
-    whatItIs: "Switch between Causal Graph, Pruned edges, and Raw Correlation—plus toggle between 2D Blueprint and 3D WebGL Explorer.",
-    usedFor: "Compare the entangled Raw Correlation web (what naive ML sees) against the true pruned causal DAG, or orbit in 3D to see traps separated along Z-depth.",
-    preferredSide: "bottom",
+    areaLabel: "Discovery Modes & Depth Views",
+    title: "Causal Graph, Pruned Shortcuts & 3D Depth",
+    whatItIs:
+      "Switches between the verified DAG, Pruned non-causal links, Raw Correlation web, Animate Pruning playback, and 2D/3D views.",
+    usedFor:
+      "Demonstrate how normal ML sees tangled correlations while CausalTwin isolates true physical drivers.",
   },
   {
-    id: "graph-actions",
+    id: "actions",
     selector: '[data-tour="graph-actions"]',
-    badge: "Live Streaming & Optimizer",
-    title: "Stream, Shock & Find Minimal Fix",
-    whatItIs: "Action controls for live simulation streaming, fault injection, and one-click optimal fix search.",
-    usedFor: "Click Stream or Shock to watch causal edges adapt to new data batches live, or click Find Minimal Fix to compute and apply the smallest stabilizing action.",
-    preferredSide: "bottom",
+    areaLabel: "Live Telemetry & Zoom Controls",
+    title: "Stream, Inject Shock & Viewport Fit",
+    whatItIs:
+      "Real-time telemetry streaming, sudden structural shock injection, zoom controls, and one-click Fit View.",
+    usedFor:
+      "Demonstrate adaptive edge weights updating live as new operational incidents hit the digital twin.",
   },
   {
-    id: "graph-canvas",
+    id: "canvas",
     selector: '[data-tour="graph-canvas"]',
-    badge: "Interactive Causal Graph",
-    title: "Structural Digital Twin Viewport",
-    whatItIs: "Interactive DAG canvas where every node is shown at full brightness until hovered or clicked.",
-    usedFor: "Click any node or edge to trace upstream causes and downstream ripples, drag nodes cleanly, or watch Pearl do(X) graph surgery cut incoming links (✂ CUT).",
-    preferredSide: "right",
+    areaLabel: "Interactive Structural Graph",
+    title: "Pearl do(X) Surgery & Edge Tracer",
+    whatItIs:
+      "Auto-fitted causal canvas displaying causes (Indigo), mitigators (Emerald), traps (Rose), and discrete shocks (Amber).",
+    usedFor:
+      "Click any node or edge to simulate do(X = val), sever incoming parents, and trace downstream counterfactuals.",
   },
   {
-    id: "sidebar-tabs",
+    id: "sidebar",
     selector: '[data-tour="sidebar-tabs"]',
-    badge: "Workbench Controls",
-    title: "Inspect & Act · Minimal Fix · Pruned edges",
-    whatItIs: "Contextual right-hand panel paired with the graph canvas.",
-    usedFor: "Use Inspect & Act for equations and do(X) sliders; Minimal Fix to lock levers and test why traps fail; Pruned edges to inspect Correlation Traps vs. ML ATE.",
-    preferredSide: "left",
+    areaLabel: "Mode-Reactive Inspector",
+    title: "Inspect, Minimize Fix & Constraint Locks",
+    whatItIs:
+      "Switches automatically between root levers, pruned trap forensic reasons, Minimal Fix solver, and lockable constraints.",
+    usedFor:
+      "Lock a physical lever (e.g., Spindle Load) so CausalTwin automatically re-optimizes around remaining controls.",
   },
   {
-    id: "presenter-btn",
+    id: "presenter",
     selector: '[data-tour="presenter-btn"]',
-    badge: "3-Minute Guided Pitch",
-    title: "Dataset-Aware Presenter Mode",
-    whatItIs: "Automated step-by-step narration bar synchronized to whichever dataset you currently have open.",
-    usedFor: "Click anytime to step through the entire causal vs. correlation pitch automatically on CNC Turbine, Cloud K8s, EV Battery, or AI4I 2020.",
-    preferredSide: "bottom",
+    areaLabel: "3-Minute Guided Pitch",
+    title: "Interactive Presenter Mode",
+    whatItIs:
+      "Synchronized 7-step demo bar aligned to live talking points—automatically switching modes and 3D depth planes as you speak.",
+    usedFor:
+      "Walk evaluators through the full 3-minute demonstration without losing place or hunting for controls.",
   },
 ];
 
@@ -93,7 +100,7 @@ interface ProductTourProps {
   onClose: () => void;
 }
 
-interface BoxRect {
+interface SpotRect {
   top: number;
   left: number;
   width: number;
@@ -106,150 +113,95 @@ export const ProductTour: React.FC<ProductTourProps> = ({
   onChangeStep,
   onClose,
 }) => {
-  const [rect, setRect] = useState<BoxRect | null>(null);
+  const [rect, setRect] = useState<SpotRect | null>(null);
   const step = WORKSPACE_TOUR_STEPS[stepIndex] || WORKSPACE_TOUR_STEPS[0];
+
+  const measureTarget = useCallback(() => {
+    if (!open || !step) return;
+    const el = document.querySelector(step.selector) as HTMLElement | null;
+    if (!el) {
+      setRect(null);
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    const pad = 6;
+    setRect({
+      top: Math.max(4, r.top - pad),
+      left: Math.max(4, r.left - pad),
+      width: Math.min(window.innerWidth - 8, r.width + pad * 2),
+      height: Math.min(window.innerHeight - 8, r.height + pad * 2),
+    });
+  }, [open, step]);
 
   useLayoutEffect(() => {
     if (!open) return;
-    let attempts = 0;
-    let intervalId: number | null = null;
-    let resizeObs: ResizeObserver | null = null;
-    let mutObs: MutationObserver | null = null;
-    let observedEl: HTMLElement | null = null;
-    let didScroll = false;
-
-    const attachObservers = (el: HTMLElement) => {
-      if (observedEl === el) return;
-      observedEl = el;
-      resizeObs?.disconnect();
-      mutObs?.disconnect();
-
-      if (typeof ResizeObserver !== "undefined") {
-        resizeObs = new ResizeObserver(() => {
-          measure();
-        });
-        resizeObs.observe(el);
-        if (document.body) resizeObs.observe(document.body);
-      }
-
-      if (typeof MutationObserver !== "undefined") {
-        mutObs = new MutationObserver(() => {
-          measure();
-        });
-        mutObs.observe(el, {
-          attributes: true,
-          childList: true,
-          subtree: true,
-        });
-      }
-    };
-
-    const measure = () => {
-      attempts += 1;
-      const el = document.querySelector(step.selector) as HTMLElement | null;
-      if (!el) {
-        if (attempts === 1) setRect(null);
-        return false;
-      }
-      attachObservers(el);
-      const r = el.getBoundingClientRect();
-      if (r.width < 4 || r.height < 4) {
-        return false;
-      }
-      if (
-        !didScroll &&
-        (r.top < 0 ||
-          r.bottom > window.innerHeight ||
-          r.left < 0 ||
-          r.right > window.innerWidth)
-      ) {
-        didScroll = true;
-        el.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
-      }
-      const nr = el.getBoundingClientRect();
-      const next: BoxRect = {
-        top: Math.max(4, nr.top - 6),
-        left: Math.max(4, nr.left - 6),
-        width: Math.min(window.innerWidth - 8, nr.width + 12),
-        height: Math.min(window.innerHeight - 8, nr.height + 12),
-      };
-      setRect((prev) =>
-        prev &&
-        Math.abs(prev.top - next.top) < 1 &&
-        Math.abs(prev.left - next.left) < 1 &&
-        Math.abs(prev.width - next.width) < 1 &&
-        Math.abs(prev.height - next.height) < 1
-          ? prev
-          : next
-      );
-      return true;
-    };
-
-    const ok = measure();
-    if (!ok) {
-      intervalId = window.setInterval(() => {
-        if (measure() || attempts >= 35) {
-          if (intervalId !== null) window.clearInterval(intervalId);
-          intervalId = null;
-        }
-      }, 80);
+    measureTarget();
+    const el = document.querySelector(step.selector) as HTMLElement | null;
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
     }
-
-    const settleA = window.setTimeout(() => measure(), 200);
-    const settleB = window.setTimeout(() => measure(), 600);
-
-    const onReflow = () => {
-      measure();
-    };
-    window.addEventListener("resize", onReflow);
-    window.addEventListener("scroll", onReflow, true);
+    const ro = new ResizeObserver(measureTarget);
+    if (el) ro.observe(el);
+    window.addEventListener("resize", measureTarget);
+    window.addEventListener("scroll", measureTarget, true);
+    const t = window.setTimeout(measureTarget, 240);
     return () => {
-      if (intervalId !== null) window.clearInterval(intervalId);
-      window.clearTimeout(settleA);
-      window.clearTimeout(settleB);
-      resizeObs?.disconnect();
-      mutObs?.disconnect();
-      window.removeEventListener("resize", onReflow);
-      window.removeEventListener("scroll", onReflow, true);
+      ro.disconnect();
+      window.removeEventListener("resize", measureTarget);
+      window.removeEventListener("scroll", measureTarget, true);
+      window.clearTimeout(t);
     };
-  }, [open, stepIndex, step.selector]);
+  }, [open, step, measureTarget]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowRight") {
+        if (stepIndex >= WORKSPACE_TOUR_STEPS.length - 1) onClose();
+        else onChangeStep(stepIndex + 1);
+      }
+      if (e.key === "ArrowLeft" && stepIndex > 0) {
+        onChangeStep(stepIndex - 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, stepIndex, onChangeStep, onClose]);
 
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 900;
-  const cardW = Math.min(390, vw - 24);
-  const cardH = 248;
+  if (!open || !step) return null;
 
-  let cardTop = Math.max(16, (vh - cardH) / 2);
-  let cardLeft = Math.max(12, (vw - cardW) / 2);
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+  const cardW = Math.min(390, vw - 32);
+  const cardH = 265;
+
+  let cardTop = Math.max(16, vh / 2 - cardH / 2);
+  let cardLeft = Math.max(16, vw / 2 - cardW / 2);
 
   if (rect) {
-    const side = step.preferredSide ?? "bottom";
-    if (side === "left" && rect.left - cardW - 18 > 12) {
-      cardLeft = rect.left - cardW - 18;
-      cardTop = Math.min(vh - cardH - 16, Math.max(16, rect.top + 20));
-    } else if (side === "right" && rect.left + rect.width + cardW + 18 < vw - 12) {
-      cardLeft = rect.left + rect.width + 18;
-      cardTop = Math.min(vh - cardH - 16, Math.max(16, rect.top + 40));
-    } else if (rect.top + rect.height + cardH + 18 < vh - 12) {
+    const spaceBelow = vh - (rect.top + rect.height);
+    const spaceAbove = rect.top;
+    if (spaceBelow >= cardH + 20) {
       cardTop = rect.top + rect.height + 14;
-      cardLeft = Math.min(vw - cardW - 16, Math.max(16, rect.left));
-    } else if (rect.top - cardH - 18 > 12) {
-      cardTop = rect.top - cardH - 14;
-      cardLeft = Math.min(vw - cardW - 16, Math.max(16, rect.left));
+      cardLeft = Math.min(Math.max(16, rect.left), vw - cardW - 16);
+    } else if (spaceAbove >= cardH + 20) {
+      cardTop = Math.max(16, rect.top - cardH - 14);
+      cardLeft = Math.min(Math.max(16, rect.left), vw - cardW - 16);
     } else {
-      cardTop = vh - cardH - 20;
-      cardLeft = Math.min(vw - cardW - 16, Math.max(16, rect.left));
+      const spaceRight = vw - (rect.left + rect.width);
+      cardTop = Math.min(Math.max(16, rect.top), vh - cardH - 16);
+      cardLeft =
+        spaceRight >= cardW + 20
+          ? rect.left + rect.width + 14
+          : Math.max(16, rect.left - cardW - 14);
     }
   }
 
-  const isLast = stepIndex >= WORKSPACE_TOUR_STEPS.length - 1;
-
   return (
-    <div className="fixed inset-0 z-50">
-      {/* Dark backdrop with rounded spotlight cutout */}
-      <svg className="fixed inset-0 h-full w-full pointer-events-auto" onClick={onClose}>
+    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Guided Workspace Tour">
+      {/* Dark Spotlight Backdrop with SVG Cutout */}
+      <svg className="pointer-events-none fixed inset-0 h-full w-full">
         <defs>
           <mask id="tourSpotlightMask">
             <rect width="100%" height="100%" fill="white" />
@@ -259,7 +211,7 @@ export const ProductTour: React.FC<ProductTourProps> = ({
                 y={rect.top}
                 width={rect.width}
                 height={rect.height}
-                rx="14"
+                rx={8}
                 fill="black"
               />
             )}
@@ -268,15 +220,15 @@ export const ProductTour: React.FC<ProductTourProps> = ({
         <rect
           width="100%"
           height="100%"
-          fill="rgba(4, 6, 12, 0.76)"
+          fill="rgba(7, 8, 8, 0.78)"
           mask="url(#tourSpotlightMask)"
         />
       </svg>
 
-      {/* Glowing focus ring around highlighted element */}
+      {/* Highlight Frame */}
       {rect && (
         <div
-          className="pointer-events-none fixed rounded-[14px] border-2 border-indigo-400 shadow-[0_0_28px_rgba(99,102,241,0.55)]"
+          className="pointer-events-none fixed rounded-lg border-2 border-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.16)] transition-all duration-200"
           style={{
             top: rect.top,
             left: rect.left,
@@ -286,70 +238,76 @@ export const ProductTour: React.FC<ProductTourProps> = ({
         />
       )}
 
-      {/* Floating Tour Explanation Card */}
+      {/* Obsidian Callout Card */}
       <div
-        className="fixed z-50 rounded-2xl border border-indigo-400/50 bg-[#0B0E1A] p-4 shadow-2xl shadow-black/90"
-        style={{ top: cardTop, left: cardLeft, width: cardW }}
-        onClick={(e) => e.stopPropagation()}
+        className="fixed rounded-lg border border-[#2F3331] bg-[#131514] p-5 shadow-2xl transition-all duration-200"
+        style={{
+          top: cardTop,
+          left: cardLeft,
+          width: cardW,
+        }}
       >
-        <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1 rounded-full bg-indigo-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-300 ring-1 ring-indigo-400/35">
-              <Compass className="h-3 w-3" /> Step {stepIndex + 1} / {WORKSPACE_TOUR_STEPS.length}
+            <span className="flex items-center gap-1 rounded border border-indigo-400/40 bg-[#141726] px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-300">
+              <Compass className="h-3.5 w-3.5" />
+              STEP {stepIndex + 1} / {WORKSPACE_TOUR_STEPS.length}
             </span>
-            <span className="font-mono text-[10px] text-emerald-300">{step.badge}</span>
+            <span className="text-[12px] font-medium text-emerald-300">{step.areaLabel}</span>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            title="Skip Tour"
-            className="rounded-lg border border-white/10 p-1 text-zinc-400 hover:text-white"
+            aria-label="Close guide"
+            className="rounded border border-[#262928] bg-[#0E100F] p-1 text-[#CBD5E1] transition hover:text-[#F4F4F0]"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <h3 className="font-display text-sm font-bold text-white">{step.title}</h3>
+        <h3 className="font-display text-base font-bold text-[#F4F4F0]">{step.title}</h3>
 
-        <div className="mt-2 space-y-1.5 text-xs leading-relaxed">
-          <p className="text-zinc-200">
+        <div className="mt-2 space-y-2 text-[13px] leading-relaxed text-[#CBD5E1]">
+          <p>
             <span className="font-semibold text-indigo-300">What it is: </span>
             {step.whatItIs}
           </p>
-          <p className="text-zinc-400">
+          <p>
             <span className="font-semibold text-emerald-300">Used for: </span>
             {step.usedFor}
           </p>
         </div>
 
-        <div className="mt-4 flex items-center justify-between border-t border-white/[0.08] pt-3">
+        <div className="mt-4 flex items-center justify-between border-t border-[#262928] pt-3">
           <button
+            type="button"
             onClick={onClose}
-            className="text-[11px] font-medium text-zinc-400 hover:text-zinc-200"
+            className="text-[12px] font-medium text-[#CBD5E1] underline-offset-2 hover:text-[#F4F4F0] hover:underline"
           >
             Skip tour
           </button>
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
               disabled={stepIndex === 0}
-              onClick={() => onChangeStep(Math.max(0, stepIndex - 1))}
-              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-200 disabled:opacity-40 hover:border-indigo-400/40"
+              onClick={() => onChangeStep(stepIndex - 1)}
+              className="flex items-center gap-1 rounded-md border border-[#2F3331] bg-[#0E100F] px-3 py-1.5 text-[12px] font-medium text-[#CBD5E1] transition hover:border-[#4B5563] hover:text-[#F4F4F0] disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" /> Back
             </button>
             <button
-              onClick={() => (isLast ? onClose() : onChangeStep(stepIndex + 1))}
-              className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-500 to-emerald-500 px-3 py-1 text-xs font-bold text-zinc-950 hover:brightness-110 transition"
+              type="button"
+              onClick={() => {
+                if (stepIndex >= WORKSPACE_TOUR_STEPS.length - 1) onClose();
+                else onChangeStep(stepIndex + 1);
+              }}
+              className="flex items-center gap-1 rounded-md bg-emerald-500 px-3.5 py-1.5 text-[12px] font-bold text-[#0B0C0B] transition hover:bg-emerald-400"
             >
-              {isLast ? (
-                <>
-                  <Sparkles className="h-3 w-3" /> Got It, Explore!
-                </>
-              ) : (
-                <>
-                  Next <ChevronRight className="h-3.5 w-3.5" />
-                </>
-              )}
+              <span>
+                {stepIndex >= WORKSPACE_TOUR_STEPS.length - 1 ? "Done" : "Next"}
+              </span>
+              <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>

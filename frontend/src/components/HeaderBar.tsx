@@ -1,18 +1,16 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
-  BarChart3,
+  CheckCircle2,
   ChevronDown,
-  Cpu,
-  GitBranch,
   HelpCircle,
   Home,
-  Presentation,
+  MoreHorizontal,
+  Play,
+  ShieldAlert,
   Upload,
 } from "lucide-react";
 import type { DatasetOverview, PresetItem } from "../types/causal";
-import { CausalLogo } from "./CausalLogo";
 
 export type ActiveTab = "twin" | "analytics" | "studio" | "whitebox";
 
@@ -31,12 +29,18 @@ interface HeaderBarProps {
   loading: boolean;
 }
 
+const ROUTE_LABELS: Record<ActiveTab, string> = {
+  twin: "Twin Workspace",
+  analytics: "Charts & Traps",
+  studio: "Data & Upload",
+  whitebox: "How It Works",
+};
+
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   presets,
   activePresetId,
   overview,
   activeTab,
-  onSelectTab,
   onSelectPreset,
   onOpenCustomTab,
   onGoHome,
@@ -45,34 +49,74 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onTogglePresenter,
   loading,
 }) => {
-  const riskPct = overview ? overview.current_failure_prob * 100 : 0;
-  const riskBadge =
-    riskPct >= 60
-      ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-      : riskPct >= 25
-      ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-      : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const riskPct = overview ? Math.round(overview.current_failure_prob * 1000) / 10 : 0;
+  const highRisk = riskPct >= 50;
+  const modRisk = riskPct >= 25 && riskPct < 50;
+  const isCustomActive = !presets.some((p) => p.id === activePresetId);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#06070B]/90 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1600px] flex-wrap xl:flex-nowrap items-center justify-between gap-2 px-4 py-2">
-        {/* Left: Custom Brand + Home + Dataset Selector */}
-        <div className="flex items-center gap-2">
-          <CausalLogo compact onClick={onGoHome} />
-
+    <header className="sticky top-0 z-20 h-[52px] bg-[#0B0C0B]/95 px-4 backdrop-blur-md">
+      <div className="mx-auto flex h-full max-w-[1520px] items-center justify-between gap-3">
+        {/* Left: Two-Line Identity Hierarchy matching reference Bento header */}
+        <div className="flex min-w-0 items-center gap-3">
           <button
+            type="button"
             onClick={onGoHome}
-            title="Home Overview (/)"
-            className="hidden sm:flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-zinc-400 hover:border-indigo-400/40 hover:text-white transition"
+            className="flex flex-col text-left leading-tight group"
           >
-            <Home className="h-3.5 w-3.5" />
-            <span>Home</span>
+            <span className="text-[11px] font-medium text-[#94A3B8] transition group-hover:text-emerald-300">
+              {ROUTE_LABELS[activeTab]}
+            </span>
+            <span className="font-display text-[15px] font-bold tracking-tight text-[#F4F4F0]">
+              Causal<span className="text-emerald-400">Twin</span>
+            </span>
           </button>
 
-          <div data-tour="dataset-picker" className="relative flex items-center">
+          <span className="hidden items-center gap-1.5 rounded-full border border-[#262928] bg-[#151817] px-2.5 py-1 font-mono text-[11px] text-[#CBD5E1] xl:inline-flex">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                loading ? "animate-pulse bg-amber-400" : "bg-emerald-400"
+              }`}
+            />
+            {loading ? "analyzing" : "scm ready"}
+          </span>
+
+          {overview && (
+            <div className="hidden items-center gap-2 rounded-full border border-[#222524] bg-[#121413] px-3 py-1 font-mono text-[11.5px] text-[#CBD5E1] lg:flex">
+              <span>{overview.feature_count} vars</span>
+              <span className="text-slate-600">·</span>
+              <span>{overview.rows.toLocaleString()} steps</span>
+              {overview.event_count > 0 && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-amber-300">{overview.event_count} events</span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Circular & Rounded-Full Bento Action Capsules */}
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Dataset Pill Picker */}
+          <div className="relative flex items-center" data-tour="dataset-picker">
             <select
+              aria-label="Active dataset scenario"
+              value={activePresetId}
               disabled={loading}
-              value={overview?.kind === "custom" ? "__custom__" : activePresetId}
               onChange={(e) => {
                 if (e.target.value === "__custom__") {
                   onOpenCustomTab();
@@ -80,91 +124,128 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   onSelectPreset(e.target.value);
                 }
               }}
-              className="min-w-[215px] max-w-[235px] truncate appearance-none rounded-lg border border-white/15 bg-[#0D101A] py-1.5 pl-2.5 pr-7 text-xs font-medium text-zinc-100 hover:border-indigo-400/50 focus:border-indigo-400 focus:outline-none cursor-pointer"
+              className="h-9 max-w-[265px] cursor-pointer appearance-none rounded-full border border-[#2A2E2C] bg-[#151817] pl-4 pr-8 text-[12px] font-medium text-[#F4F4F0] outline-none transition hover:border-[#4B5563] focus:border-emerald-400"
             >
-              {presets.length === 0 && (
-                <option value={activePresetId}>Twin Sim · Loading…</option>
-              )}
               {presets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.kind === "benchmark" || p.kind === "real" ? "Benchmark · " : "Twin Sim · "}
-                  {p.name}
+                <option key={p.id} value={p.id} className="bg-[#151817] text-[#F4F4F0]">
+                  {p.badge} · {p.name}
                 </option>
               ))}
-              {overview?.kind === "custom" && (
-                <option value="__custom__">Custom · {overview.name}</option>
+              {isCustomActive && overview && (
+                <option value={activePresetId} className="bg-[#151817] text-[#F4F4F0]">
+                  Custom · {overview.name}
+                </option>
               )}
+              <option value="__custom__" className="bg-[#151817] text-emerald-300">
+                + Upload Custom CSV / JSON…
+              </option>
             </select>
-            <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-zinc-400" />
+            <ChevronDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-[#CBD5E1]" />
           </div>
 
-          <button
-            onClick={onOpenCustomTab}
-            className="hidden 2xl:flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-xs text-zinc-300 hover:border-violet-400/40 hover:text-violet-200 transition"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>Upload</span>
-          </button>
-        </div>
-
-        {/* Center: Clean Routed Workbench Tabs */}
-        <nav
-          data-tour="nav-tabs"
-          className="flex items-center gap-0.5 rounded-xl border border-white/[0.08] bg-[#0B0D14] p-1"
-        >
-          {[
-            { id: "twin" as ActiveTab, label: "Twin Workspace", icon: GitBranch },
-            { id: "analytics" as ActiveTab, label: "Charts & Traps", icon: BarChart3 },
-            { id: "studio" as ActiveTab, label: "Data & Upload", icon: Activity },
-            { id: "whitebox" as ActiveTab, label: "How It Works", icon: Cpu },
-          ].map((t) => {
-            const Icon = t.icon;
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                onClick={() => onSelectTab(t.id)}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? "bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/45"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Right: Risk Indicator + Presenter Mode + Guide */}
-        <div className="flex items-center gap-1.5">
+          {/* Risk Status Pill */}
           {overview && (
-            <div className={`flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 font-mono text-xs font-semibold ${riskBadge}`}>
-              <AlertTriangle className="h-3.5 w-3.5" />
+            <div
+              className={`flex h-9 items-center gap-1.5 rounded-full border px-3.5 font-mono text-[12px] font-semibold ${
+                highRisk
+                  ? "border-rose-400/40 bg-[#1B1215] text-rose-300"
+                  : modRisk
+                  ? "border-amber-400/40 bg-[#1A160D] text-amber-300"
+                  : "border-emerald-400/40 bg-[#0E1A16] text-emerald-300"
+              }`}
+              title={`Baseline Failure Risk on ${overview.target_node}`}
+            >
+              {highRisk ? (
+                <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
+              ) : modRisk ? (
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              )}
               <span>{riskPct.toFixed(1)}% Risk</span>
             </div>
           )}
 
+          {/* Presenter Mode Capsule */}
           <button
+            type="button"
             data-tour="presenter-btn"
             onClick={onTogglePresenter}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold transition ${
               presenterActive
-                ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
-                : "border-indigo-500/35 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20"
+                ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200"
+                : "border-[#2A2E2C] bg-[#151817] text-[#F4F4F0] hover:border-emerald-400/50 hover:bg-[#1C201E]"
             }`}
+            title="Start or exit interactive Presenter walkthrough"
           >
-            <Presentation className="h-3.5 w-3.5" />
-            <span>Presenter Mode</span>
+            <Play
+              className={`h-3.5 w-3.5 ${
+                presenterActive ? "fill-emerald-300 text-emerald-300" : "text-emerald-400"
+              }`}
+            />
+            <span>{presenterActive ? "Presenting" : "Presenter Mode"}</span>
           </button>
 
+          {/* Circular Tools Overflow Menu */}
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              title="Workspace Tools"
+              aria-label="Dataset and workspace tools"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#2A2E2C] bg-[#151817] text-[#CBD5E1] transition hover:border-[#4B5563] hover:text-[#F4F4F0]"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+            {menuOpen && (
+              <div className="absolute right-0 top-11 z-50 w-52 rounded-2xl border border-[#2F3331] bg-[#151817] p-1.5 shadow-2xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenCustomTab();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12px] text-[#F4F4F0] transition hover:bg-[#222624]"
+                >
+                  <Upload className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Upload CSV / JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenGuide();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12px] text-[#F4F4F0] transition hover:bg-[#222624]"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-indigo-400" />
+                  <span>Replay Guided Tour</span>
+                </button>
+                <div className="my-1 h-px bg-[#262928]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onGoHome();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12px] text-[#CBD5E1] transition hover:bg-[#222624] hover:text-[#F4F4F0]"
+                >
+                  <Home className="h-3.5 w-3.5 text-slate-400" />
+                  <span>Landing Page</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Quick Upload CSV/JSON Circular Button */}
           <button
-            onClick={onOpenGuide}
-            className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-xs font-medium text-zinc-300 hover:border-indigo-400/40 hover:text-white transition"
+            type="button"
+            onClick={onOpenCustomTab}
+            title="Upload Custom CSV / JSON Telemetry"
+            aria-label="Upload custom CSV or JSON"
+            className="hidden h-9 w-9 items-center justify-center rounded-full border border-[#2A2E2C] bg-[#151817] text-[#CBD5E1] transition hover:border-emerald-400/50 hover:bg-[#1C201E] hover:text-emerald-300 sm:flex"
           >
-            <HelpCircle className="h-3.5 w-3.5 text-indigo-400" />
-            <span className="hidden sm:inline">Guide</span>
+            <Upload className="h-4 w-4" />
           </button>
         </div>
       </div>

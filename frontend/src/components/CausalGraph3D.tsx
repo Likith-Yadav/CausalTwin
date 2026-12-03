@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { Box, Compass, Pause, Play, RotateCcw } from "lucide-react";
+import { Box, Compass, Eye, Layers, Pause, Play, RotateCcw } from "lucide-react";
+import { SEMANTIC } from "../theme/colors";
 import type {
   CausalEdge,
   CorrelationEdge,
@@ -28,6 +28,8 @@ interface CausalGraph3DProps {
   severedEdges?: string[][];
   nodeDeltas?: NodeInterventionDelta[];
   emergingEdgeKeys?: string[];
+  pruneAnimStep?: number;
+  isFullscreen?: boolean;
 }
 
 interface Vec3 {
@@ -36,12 +38,16 @@ interface Vec3 {
   z: number;
 }
 
-function compute3DPositions(
+const FLOOR_Y = -4.55;
+
+function compute3DSpatialPositions(
   nodes: NodeMetadata[],
   edges: CausalEdge[],
-  targetNode: string
+  targetNode: string,
+  explodeDepth: boolean
 ): Record<string, Vec3> {
   const nodeIds = nodes.map((n) => n.id);
+  const metaMap = new Map(nodes.map((n) => [n.id, n]));
   const parents = new Map<string, string[]>();
   nodeIds.forEach((id) => parents.set(id, []));
   edges.forEach((e) => {
@@ -93,33 +99,89 @@ function compute3DPositions(
   sortedCols.forEach((c, i) => rank.set(c, i));
   const numCols = Math.max(1, sortedCols.length - 1);
 
-  const metaMap = new Map(nodes.map((n) => [n.id, n]));
+  const kindOrder = (id: string) => {
+    const k = metaMap.get(id)?.kind;
+    if (k === "exogenous") return 0;
+    if (k === "event") return 1;
+    if (k === "telemetry") return 2;
+    if (k === "symptom") return 4;
+    return 3;
+  };
+
+  const zScale = explodeDepth ? 1.55 : 1.0;
   const out: Record<string, Vec3> = {};
 
   sortedCols.forEach((c) => {
-    const group = cols.get(c) || [];
-    const x = -7.2 + ((rank.get(c) ?? 0) / numCols) * 14.4;
-    const count = group.length;
+    const r = rank.get(c) ?? 0;
+    const x = numCols === 0 ? 0 : -10.2 + (r / numCols) * 20.4;
+    const group = [...(cols.get(c) || [])].sort((a, b) => kindOrder(a) - kindOrder(b));
+
     group.forEach((id, idx) => {
-      const n = metaMap.get(id);
-      const yOffset = count === 1 ? 0 : (idx - (count - 1) / 2) * 3.05;
-      let z = 0;
-      if (n?.kind === "symptom") {
-        z = 3.6;
-      } else if (n?.kind === "event") {
-        z = -2.6;
-      } else if (n?.kind === "exogenous") {
-        z = -1.9;
-      } else if (id === targetNode) {
-        z = 0;
+      const meta = metaMap.get(id);
+      let y = 0.25;
+      if (group.length === 1) {
+        if (id === targetNode) y = 0.55;
+        else if (meta?.kind === "symptom") y = -2.1;
+        else y = r % 2 === 0 ? 1.55 : -0.35;
       } else {
-        z = idx % 2 === 0 ? 0.8 : -0.8;
+        const ySpan = group.length === 2 ? 4.3 : Math.min(5.7, (group.length - 1) * 2.65);
+        y =
+          group.length === 2
+            ? idx === 0
+              ? ySpan / 2 + 0.3
+              : -ySpan / 2 - 0.1
+            : ySpan / 2 + 0.2 - (idx / (group.length - 1)) * ySpan;
+        if (meta?.kind === "symptom") y -= 0.45;
       }
-      out[id] = { x, y: -yOffset, z };
+
+      // Three distinct Z tiers: Rear Input/Event Horizon | Center Physical Spine | Foreground Trap Quarantine Deck
+      let z = 0.0;
+      if (meta?.kind === "exogenous" || meta?.kind === "event") z = -2.15 * zScale;
+      else if (meta?.kind === "telemetry") z = -0.35 * zScale;
+      else if (meta?.kind === "symptom") z = 2.65 * zScale;
+      else if (meta?.kind === "target") z = 0.1;
+
+      // Subtle amphitheater concave wing curve
+      z += Math.pow(Math.abs(x) / 11.0, 2) * 0.45;
+
+      out[id] = { x, y, z };
     });
   });
 
   return out;
+}
+
+function createStarTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 32;
+  c.height = 32;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+  g.addColorStop(0, "rgba(244,244,240,0.95)");
+  g.addColorStop(0.45, "rgba(52,211,153,0.4)");
+  g.addColorStop(1, "rgba(129,140,248,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createHaloTexture(hexColor: string): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, `${hexColor}E0`);
+  g.addColorStop(0.32, `${hexColor}66`);
+  g.addColorStop(0.7, `${hexColor}1C`);
+  g.addColorStop(1, `${hexColor}00`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
@@ -138,50 +200,33 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
   severedEdges = [],
   nodeDeltas = [],
   emergingEdgeKeys = [],
+  pruneAnimStep = -1,
+  isFullscreen = false,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
-  const [webglError, setWebglError] = useState<string | null>(null);
-  const [cameraPreset, setCameraPreset] = useState<"perspective" | "top" | "traps">("perspective");
-
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const autoOrbitRef = useRef<boolean>(autoOrbit);
+  const labelDivRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
+  const [explodeDepth, setExplodeDepth] = useState<boolean>(false);
+  const [showHudTags, setShowHudTags] = useState<boolean>(true);
+  const [camPreset, setCamPreset] = useState<"stage" | "angle" | "top" | "side">("stage");
+  const [webglError, setWebglError] = useState<string | null>(null);
+
+  const autoOrbitRef = useRef(autoOrbit);
   autoOrbitRef.current = autoOrbit;
-
-  // Refs updated smoothly without destroying WebGL context or resetting camera
-  const nodeVisualRefs = useRef<
-    Record<
-      string,
-      {
-        mat: THREE.MeshStandardMaterial;
-        el: HTMLDivElement;
-        baseBorder: string;
-        baseOpacity: number;
-      }
-    >
-  >({});
-  const edgeVisualRefs = useRef<
-    {
-      u: string;
-      v: string;
-      isCausal: boolean;
-      key: string;
-      baseOpacity: number;
-      tubeMat: THREE.MeshBasicMaterial;
-      coneMat?: THREE.MeshBasicMaterial;
-    }[]
-  >([]);
-
+  const showHudTagsRef = useRef(showHudTags);
+  showHudTagsRef.current = showHudTags;
   const onSelectNodeRef = useRef(onSelectNode);
   onSelectNodeRef.current = onSelectNode;
   const onSelectEdgeRef = useRef(onSelectEdge);
   onSelectEdgeRef.current = onSelectEdge;
 
   const posMap = useMemo(
-    () => compute3DPositions(nodes, causalEdges, targetNode),
-    [nodes, causalEdges, targetNode]
+    () => compute3DSpatialPositions(nodes, causalEdges, targetNode, explodeDepth),
+    [nodes, causalEdges, targetNode, explodeDepth]
   );
 
   const deltaMap = useMemo(() => {
@@ -196,67 +241,148 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
   );
   const emergingSet = useMemo(() => new Set(emergingEdgeKeys), [emergingEdgeKeys]);
 
+  const hasInterventions = Object.keys(interventions).length > 0;
+  const targetDelta = deltaMap[targetNode];
+  const isTargetFixed = Boolean(hasInterventions && targetDelta && targetDelta.delta <= -0.015);
+
   const focusNode = hoveredNodeId || selectedNodeId;
-  const connectedNodes = useMemo(() => {
+  const connectedSet = useMemo(() => {
     if (!focusNode) return null;
-    const set = new Set<string>([focusNode]);
+    const s = new Set<string>([focusNode]);
     causalEdges.forEach((e) => {
-      if (e.source === focusNode) set.add(e.target);
-      if (e.target === focusNode) set.add(e.source);
+      if (e.source === focusNode) s.add(e.target);
+      if (e.target === focusNode) s.add(e.source);
     });
-    return set;
+    return s;
   }, [focusNode, causalEdges]);
 
-  const applyCameraPreset = (preset: "perspective" | "top" | "traps") => {
-    setCameraPreset(preset);
+  const nodeVisualRefs = useRef<
+    Record<
+      string,
+      {
+        coreMat: THREE.MeshPhysicalMaterial;
+        wireMat: THREE.LineBasicMaterial;
+        glowMat: THREE.SpriteMaterial;
+        stemMat: THREE.MeshBasicMaterial;
+        beaconMat: THREE.MeshBasicMaterial;
+        isTargetPayoff: boolean;
+        kind: NodeMetadata["kind"];
+      }
+    >
+  >({});
+
+  const edgeVisualRefs = useRef<
+    {
+      u: string;
+      v: string;
+      isCausal: boolean;
+      isSpurious: boolean;
+      key: string;
+      baseOpacity: number;
+      coreMat: THREE.MeshBasicMaterial;
+      sheathMat?: THREE.MeshBasicMaterial;
+      coneMat?: THREE.MeshBasicMaterial;
+      photonMats: THREE.MeshBasicMaterial[];
+    }[]
+  >([]);
+
+  const getNodeTheme = (n: NodeMetadata) => {
+    const isInt = n.id in interventions;
+    const d = deltaMap[n.id];
+    const inWave = Boolean(
+      hasInterventions &&
+        !isInt &&
+        ((n.id === targetNode && isTargetFixed) ||
+          (d && d.wave_depth >= 0 && Math.abs(d.delta) > 1e-3 && n.kind !== "symptom"))
+    );
+    const isTargetPayoff = n.id === targetNode && isTargetFixed;
+
+    if (isTargetPayoff) {
+      return {
+        num: SEMANTIC.mitigator.numHex,
+        accent: SEMANTIC.mitigator.hex,
+        role: "VERIFIED FIX",
+        borderClass: "border-emerald-400/75 bg-[#091A13]/95",
+      };
+    }
+    if (n.kind === "target") {
+      return {
+        num: SEMANTIC.trap.numHex,
+        accent: SEMANTIC.trap.hex,
+        role: "OUTCOME",
+        borderClass: "border-rose-400/75 bg-[#1D0E13]/95",
+      };
+    }
+    if (isInt) {
+      return {
+        num: SEMANTIC.cause.numHex,
+        accent: SEMANTIC.cause.hex,
+        role: "DO(X) LEVER",
+        borderClass: "border-indigo-400/80 bg-[#17193B]/95",
+      };
+    }
+    if (n.kind === "symptom") {
+      return {
+        num: SEMANTIC.trap.numHex,
+        accent: SEMANTIC.trap.hex,
+        role: "CORR TRAP",
+        borderClass: "border-rose-400/60 border-dashed bg-[#1A1014]/95",
+      };
+    }
+    if (n.kind === "event") {
+      return {
+        num: SEMANTIC.event.numHex,
+        accent: SEMANTIC.event.hex,
+        role: "EVENT",
+        borderClass: "border-amber-400/65 bg-[#1A150B]/95",
+      };
+    }
+    if (inWave) {
+      return {
+        num: SEMANTIC.mitigator.numHex,
+        accent: SEMANTIC.mitigator.hex,
+        role: n.actionable ? "MITIGATOR" : "MITIGATED",
+        borderClass: "border-emerald-400/65 bg-[#0C1C15]/95",
+      };
+    }
+    if (n.kind === "exogenous") {
+      return {
+        num: SEMANTIC.neutral.numHex,
+        accent: SEMANTIC.neutral.hex,
+        role: "EXTERNAL",
+        borderClass: "border-slate-500/55 bg-[#111314]/90",
+      };
+    }
+    return {
+      num: n.actionable ? SEMANTIC.cause.numHex : SEMANTIC.neutral.numHex,
+      accent: n.actionable ? SEMANTIC.cause.hex : "#94A3B8",
+      role: n.actionable ? "CAUSE LEVER" : "STATE",
+      borderClass: n.actionable
+        ? "border-indigo-400/60 bg-[#13152A]/95"
+        : "border-[#383C3A] bg-[#121413]/95",
+    };
+  };
+
+  const setCameraPreset = (preset: "stage" | "angle" | "top" | "side") => {
+    setCamPreset(preset);
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
     if (!cam || !ctrl) return;
-    ctrl.target.set(0, 0, 0.3);
-    if (preset === "perspective") {
-      cam.position.set(-1.2, 6.4, 22.0);
+    if (preset === "stage") {
+      cam.position.set(0.4, 3.8, 22.8);
+      ctrl.target.set(0, -0.35, 0.25);
+    } else if (preset === "angle") {
+      cam.position.set(-10.5, 6.2, 20.5);
+      ctrl.target.set(0, -0.4, 0.25);
     } else if (preset === "top") {
-      cam.position.set(0, 22.0, 0.01);
+      cam.position.set(0, 21.5, 4.2);
+      ctrl.target.set(0, 0, 0.2);
     } else {
-      cam.position.set(-4.2, 2.2, 20.0);
-      ctrl.target.set(0, -0.3, 1.5);
+      cam.position.set(17.5, 3.8, 12.8);
+      ctrl.target.set(0, -0.35, 0.25);
     }
     ctrl.update();
   };
-
-  // Update visual highlight states seamlessly on hover/selection without rebuilding WebGL scene
-  useEffect(() => {
-    Object.entries(nodeVisualRefs.current).forEach(([id, v]) => {
-      const dim = connectedNodes && !connectedNodes.has(id);
-      const isSel = selectedNodeId === id || hoveredNodeId === id;
-      v.mat.transparent = Boolean(dim);
-      v.mat.opacity = dim ? 0.22 : 1.0;
-      v.mat.emissiveIntensity = isSel ? 0.72 : dim ? 0.1 : 0.35;
-      v.el.style.opacity = dim ? "0.28" : "1";
-      v.el.style.borderColor = isSel ? "#c084fc" : v.baseBorder;
-      v.el.style.boxShadow = isSel ? "0 0 18px rgba(168, 85, 247, 0.45)" : "none";
-    });
-
-    edgeVisualRefs.current.forEach((ev) => {
-      let dim = false;
-      if (ev.isCausal) {
-        dim = Boolean(connectedNodes && !(connectedNodes.has(ev.u) && connectedNodes.has(ev.v)));
-      } else {
-        const isPair =
-          highlightedPair &&
-          ((highlightedPair[0] === ev.u && highlightedPair[1] === ev.v) ||
-            (highlightedPair[1] === ev.u && highlightedPair[0] === ev.v));
-        dim = Boolean(
-          (highlightedPair && !isPair) ||
-            (connectedNodes && !connectedNodes.has(ev.u) && !connectedNodes.has(ev.v))
-        );
-      }
-      const isSelEdge = selectedEdgeKey === ev.key;
-      const op = dim ? 0.12 : isSelEdge ? 0.98 : ev.baseOpacity;
-      ev.tubeMat.opacity = op;
-      if (ev.coneMat) ev.coneMat.opacity = op;
-    });
-  }, [connectedNodes, selectedNodeId, hoveredNodeId, selectedEdgeKey, highlightedPair]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -275,194 +401,342 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
     }
 
     const width = container.clientWidth || 900;
-    const height = container.clientHeight || 540;
+    const height = container.clientHeight || 500;
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x05060a, 1);
-
-    const labelRenderer = new CSS2DRenderer();
-    labelRenderer.setSize(width, height);
-    labelRenderer.domElement.style.position = "absolute";
-    labelRenderer.domElement.style.top = "0";
-    labelRenderer.domElement.style.left = "0";
-    labelRenderer.domElement.style.pointerEvents = "none";
+    renderer.setClearColor(0x0b0c0b, 0);
 
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
-    container.appendChild(labelRenderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x05060a, 0.018);
+    scene.fog = new THREE.FogExp2(0x0b0c0b, 0.01);
 
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 120);
-    camera.position.set(-1.2, 6.4, 22.0);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 160);
+    camera.position.set(0.4, 3.8, 22.8);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 7;
-    controls.maxDistance = 32;
-    controls.target.set(0, 0, 0.3);
+    controls.minDistance = 8;
+    controls.maxDistance = 42;
+    controls.target.set(0, -0.35, 0.25);
     controls.update();
     controlsRef.current = controls;
 
-    // Lighting
-    const ambient = new THREE.AmbientLight(0xc7d2fe, 0.95);
-    scene.add(ambient);
-    const keyLight = new THREE.PointLight(0x818cf8, 2.2, 50);
-    keyLight.position.set(-8, 10, 12);
+    // Rich Three-Point Holo Lighting
+    scene.add(new THREE.AmbientLight(0xf4f4f0, 0.85));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.75);
+    keyLight.position.set(9, 17, 14);
     scene.add(keyLight);
-    const fillLight = new THREE.PointLight(0x10b981, 1.8, 50);
-    fillLight.position.set(10, -6, 8);
-    scene.add(fillLight);
+    const rimIndigo = new THREE.PointLight(0x818cf8, 4.2, 65);
+    rimIndigo.position.set(-13, 8, -7);
+    scene.add(rimIndigo);
+    const rimEmerald = new THREE.PointLight(0x34d399, 3.4, 65);
+    rimEmerald.position.set(13, -1, 7);
+    scene.add(rimEmerald);
+    const rimRose = new THREE.PointLight(0xfb7185, 2.2, 42);
+    rimRose.position.set(0, -3, 12);
+    scene.add(rimRose);
 
-    // Subtle 3D spatial reference floor grid
-    const grid = new THREE.GridHelper(28, 24, 0x312e81, 0x1e293b);
-    grid.position.set(0, -5.2, 0);
-    (grid.material as THREE.Material).transparent = true;
-    (grid.material as THREE.Material).opacity = 0.28;
-    scene.add(grid);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+    const textures: THREE.Texture[] = [];
 
-    // Subtle depth stars
-    const starCount = 150;
-    const starGeo = new THREE.BufferGeometry();
-    const starPos = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      starPos[i * 3] = (Math.random() - 0.5) * 44;
-      starPos[i * 3 + 1] = (Math.random() - 0.5) * 26;
-      starPos[i * 3 + 2] = (Math.random() - 0.5) * 28 - 4;
+    // Main Horizon Spatial Coordinate Floor Grid + Polar Target Rings
+    const floorGrid = new THREE.GridHelper(34, 34, 0x2c3230, 0x151817);
+    floorGrid.position.set(0, FLOOR_Y, 0.2);
+    scene.add(floorGrid);
+
+    const polarGrid = new THREE.PolarGridHelper(11.8, 12, 4, 64, 0x2a312e, 0x1a1e1c);
+    polarGrid.position.set(0, FLOOR_Y + 0.01, 0.2);
+    scene.add(polarGrid);
+
+    // 3 Architectural Translucent Depth Decks (Inputs Rear Deck | Core Spine | Foreground Traps Quarantine Shelf)
+    const zScale = explodeDepth ? 1.55 : 1.0;
+    const buildTierDeck = (w: number, d: number, y: number, z: number, colorHex: number, fillOp: number, edgeOp: number) => {
+      const planeGeo = new THREE.PlaneGeometry(w, d);
+      const planeMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: fillOp,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const plane = new THREE.Mesh(planeGeo, planeMat);
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set(0, y, z);
+      scene.add(plane);
+
+      const edgesGeo = new THREE.EdgesGeometry(planeGeo);
+      const edgesMat = new THREE.LineBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: edgeOp,
+      });
+      const frame = new THREE.LineSegments(edgesGeo, edgesMat);
+      frame.rotation.x = -Math.PI / 2;
+      frame.position.set(0, y + 0.006, z);
+      scene.add(frame);
+
+      geometries.push(planeGeo, edgesGeo);
+      materials.push(planeMat, edgesMat);
+    };
+
+    // Rear Inputs/Drivers Shelf
+    buildTierDeck(24.0, 2.8, FLOOR_Y + 0.14, -2.1 * zScale, SEMANTIC.cause.numHex, 0.04, 0.24);
+    // Center Physical Spine Stage Shelf
+    buildTierDeck(24.8, 3.0, FLOOR_Y + 0.05, -0.1, SEMANTIC.mitigator.numHex, 0.03, 0.22);
+    // Foreground Quarantined Traps Deck
+    buildTierDeck(22.4, 2.5, FLOOR_Y + 0.14, 2.75 * zScale, SEMANTIC.trap.numHex, 0.06, 0.36);
+
+    // Ambient volumetric particles
+    const starTex = createStarTexture();
+    textures.push(starTex);
+    const pCount = 240;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 44;
+      pPos[i * 3 + 1] = -3 + Math.random() * 18;
+      pPos[i * 3 + 2] = -15 + Math.random() * 26;
     }
-    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    const starMat = new THREE.PointsMaterial({ color: 0x6366f1, size: 0.08, transparent: true, opacity: 0.45 });
-    scene.add(new THREE.Points(starGeo, starMat));
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({
+      map: starTex,
+      size: 0.25,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    geometries.push(pGeo);
+    materials.push(pMat);
+    const dustField = new THREE.Points(pGeo, pMat);
+    scene.add(dustField);
 
     nodeVisualRefs.current = {};
     edgeVisualRefs.current = [];
 
-    const geometries: THREE.BufferGeometry[] = [starGeo];
-    const materials: THREE.Material[] = [starMat];
-    const pickableMeshes: THREE.Mesh[] = [];
-    const animatedRings: THREE.Mesh[] = [];
-    const pulsePackets: { mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; speed: number; offset: number }[] = [];
+    const pickableMeshes: THREE.Object3D[] = [];
+    const spinningParts: { mesh: THREE.Object3D; speed: number }[] = [];
+    const gyroscopeRings: { mesh: THREE.Mesh; rx: number; ry: number }[] = [];
+    const targetPulseWaves: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }[] = [];
+    const pulsePackets: {
+      mesh: THREE.Mesh;
+      curve: THREE.QuadraticBezierCurve3;
+      speed: number;
+      offset: number;
+    }[] = [];
+    const hudNodes: { id: string; worldPos: THREE.Vector3; kind: NodeMetadata["kind"] }[] = [];
 
-    const getRoleColor = (n: NodeMetadata) => {
-      const isInt = n.id in interventions;
-      const d = deltaMap[n.id];
-      const inWave = d && d.wave_depth > 0 && Math.abs(d.delta) > 1e-3;
-      if (isInt) return { hex: 0xa855f7, css: "#c084fc", border: "rgba(168,85,247,0.7)", role: "DO(X)" };
-      if (n.kind === "target") return { hex: 0xf43f5e, css: "#fb7185", border: "rgba(244,63,94,0.75)", role: "TARGET" };
-      if (n.kind === "event") return { hex: 0xf59e0b, css: "#fbbf24", border: "rgba(245,158,11,0.7)", role: "EVENT" };
-      if (n.kind === "symptom") return { hex: 0xfb7185, css: "#fda4af", border: "rgba(251,113,133,0.7)", role: "TRAP" };
-      if (inWave) return { hex: 0x10b981, css: "#34d399", border: "rgba(16,185,129,0.75)", role: n.actionable ? "CONTROL" : "AFFECTED" };
-      if (n.kind === "exogenous") return { hex: 0x71717a, css: "#a1a1aa", border: "rgba(113,113,122,0.55)", role: "EXTERNAL" };
-      return {
-        hex: n.actionable ? 0x6366f1 : 0x3b82f6,
-        css: n.actionable ? "#818cf8" : "#60a5fa",
-        border: n.actionable ? "rgba(99,102,241,0.7)" : "rgba(59,130,246,0.65)",
-        role: n.actionable ? "CONTROL" : "STATE",
-      };
-    };
+    const beaconGeo = new THREE.RingGeometry(0.42, 0.62, 32);
+    const innerBeaconGeo = new THREE.CircleGeometry(0.18, 20);
+    const pulseRingGeo = new THREE.RingGeometry(0.75, 0.92, 48);
+    geometries.push(beaconGeo, innerBeaconGeo, pulseRingGeo);
 
-    // Nodes
+    // Build Sculpted 3D Reactor Node Assemblies
     nodes.forEach((n) => {
       const p = posMap[n.id];
       if (!p) return;
-      const rc = getRoleColor(n);
+      const th = getNodeTheme(n);
       const isInt = n.id in interventions;
+      const isTargetPayoff = n.id === targetNode && isTargetFixed;
 
-      let geo: THREE.BufferGeometry;
+      const nodeGroup = new THREE.Group();
+      nodeGroup.position.set(p.x, p.y, p.z);
+
+      let mainGeo: THREE.BufferGeometry;
       if (n.kind === "target") {
-        geo = new THREE.IcosahedronGeometry(0.62, 1);
-      } else if (n.kind === "symptom" || isInt) {
-        geo = new THREE.OctahedronGeometry(0.52, 0);
+        mainGeo = new THREE.IcosahedronGeometry(0.84, 1);
+      } else if (n.kind === "symptom") {
+        mainGeo = new THREE.OctahedronGeometry(0.68, 0);
       } else if (n.kind === "event") {
-        geo = new THREE.BoxGeometry(0.76, 0.76, 0.76);
+        mainGeo = new THREE.BoxGeometry(0.9, 0.9, 0.9);
+      } else if (n.actionable) {
+        mainGeo = new THREE.CylinderGeometry(0.58, 0.64, 0.88, 6);
       } else {
-        geo = new THREE.SphereGeometry(0.48, 24, 18);
+        mainGeo = new THREE.DodecahedronGeometry(0.64, 0);
       }
-      geometries.push(geo);
+      geometries.push(mainGeo);
 
-      const mat = new THREE.MeshStandardMaterial({
-        color: rc.hex,
-        emissive: rc.hex,
-        emissiveIntensity: isInt ? 0.65 : 0.35,
-        roughness: 0.25,
-        metalness: 0.45,
-        transparent: false,
-        opacity: 1.0,
+      const coreMat = new THREE.MeshPhysicalMaterial({
+        color: th.num,
+        emissive: th.num,
+        emissiveIntensity: isInt || isTargetPayoff || n.kind === "target" ? 0.62 : 0.34,
+        metalness: 0.35,
+        roughness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.1,
+        transparent: true,
+        opacity: 0.92,
       });
-      materials.push(mat);
+      materials.push(coreMat);
 
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(p.x, p.y, p.z);
-      mesh.userData = { nodeId: n.id };
-      scene.add(mesh);
-      pickableMeshes.push(mesh);
+      const coreMesh = new THREE.Mesh(mainGeo, coreMat);
+      coreMesh.userData = { nodeId: n.id };
+      nodeGroup.add(coreMesh);
+      pickableMeshes.push(coreMesh);
+      spinningParts.push({
+        mesh: coreMesh,
+        speed: n.kind === "target" ? 0.32 : n.kind === "symptom" ? -0.45 : 0.24,
+      });
 
-      if (isInt || n.kind === "target") {
-        const ringGeo = new THREE.TorusGeometry(0.78, 0.032, 10, 36);
+      // Outer Wireframe Facet Cage
+      const wireScale = n.kind === "target" ? 1.24 : 1.22;
+      const edgesGeo = new THREE.EdgesGeometry(mainGeo);
+      const wireMat = new THREE.LineBasicMaterial({
+        color: isTargetPayoff ? 0x6ee7b7 : isInt ? 0xc7d2fe : th.num,
+        transparent: true,
+        opacity: 0.72,
+      });
+      geometries.push(edgesGeo);
+      materials.push(wireMat);
+      const wireMesh = new THREE.LineSegments(edgesGeo, wireMat);
+      wireMesh.scale.setScalar(wireScale);
+      nodeGroup.add(wireMesh);
+      spinningParts.push({
+        mesh: wireMesh,
+        speed: n.kind === "target" ? -0.22 : -0.15,
+      });
+
+      // Inner Glowing Energy Core inside translucent shapes
+      const innerOrbGeo = new THREE.SphereGeometry(n.kind === "target" ? 0.38 : 0.26, 16, 16);
+      const innerOrbMat = new THREE.MeshBasicMaterial({
+        color: isTargetPayoff ? 0xa7f3d0 : 0xffffff,
+        transparent: true,
+        opacity: isTargetPayoff || isInt ? 0.9 : 0.6,
+      });
+      geometries.push(innerOrbGeo);
+      materials.push(innerOrbMat);
+      nodeGroup.add(new THREE.Mesh(innerOrbGeo, innerOrbMat));
+
+      // Orbital Gyroscope / Surgery Rings
+      if (n.kind === "target" || isInt || n.actionable) {
+        const ringGeo = new THREE.TorusGeometry(
+          n.kind === "target" ? 1.32 : isInt ? 1.05 : 0.88,
+          n.kind === "target" || isInt ? 0.036 : 0.02,
+          12,
+          56
+        );
         const ringMat = new THREE.MeshBasicMaterial({
-          color: isInt ? 0xc084fc : rc.hex,
+          color: th.num,
           transparent: true,
-          opacity: 0.75,
+          opacity: n.kind === "target" || isInt ? 0.85 : 0.42,
         });
         geometries.push(ringGeo);
         materials.push(ringMat);
-        const ring = new THREE.Mesh(ringGeo, ringMat);
-        ring.position.set(p.x, p.y, p.z);
-        ring.rotation.x = Math.PI / 2.4;
-        scene.add(ring);
-        animatedRings.push(ring);
+        const r1 = new THREE.Mesh(ringGeo, ringMat);
+        r1.rotation.x = Math.PI / 2.4;
+        nodeGroup.add(r1);
+        gyroscopeRings.push({ mesh: r1, rx: 0.22, ry: n.kind === "target" ? 0.95 : 0.55 });
+
+        if (n.kind === "target" || isInt) {
+          const r2 = new THREE.Mesh(ringGeo, ringMat);
+          r2.rotation.y = Math.PI / 3;
+          nodeGroup.add(r2);
+          gyroscopeRings.push({ mesh: r2, rx: -0.65, ry: 0.42 });
+        }
+        if (n.kind === "target") {
+          const r3 = new THREE.Mesh(ringGeo, ringMat);
+          r3.scale.setScalar(1.16);
+          r3.rotation.z = Math.PI / 4;
+          nodeGroup.add(r3);
+          gyroscopeRings.push({ mesh: r3, rx: 0.4, ry: -0.7 });
+        }
       }
 
-      const d = deltaMap[n.id];
-      const displayVal = d ? d.after : n.current_value;
-      const valText =
-        n.kind === "target"
-          ? `${(displayVal * 100).toFixed(1)}%`
-          : `${displayVal.toFixed(Math.abs(displayVal) < 10 ? 2 : 1)} ${n.unit}`.trim();
+      scene.add(nodeGroup);
 
-      const el = document.createElement("div");
-      el.style.pointerEvents = "auto";
-      el.style.cursor = "pointer";
-      el.style.transition = "opacity 0.2s ease";
-      el.className = "rounded-lg border px-2 py-1 text-[10px] shadow-lg backdrop-blur-md select-none";
-      el.style.background = "rgba(8, 10, 18, 0.88)";
-      el.style.borderColor = rc.border;
-
-      const deltaHtml =
-        d && Math.abs(d.pct_change) >= 0.5
-          ? `<span style="margin-left:6px;font-weight:700;color:${
-              n.kind === "target" ? (d.delta < 0 ? "#34d399" : "#fb7185") : "#c084fc"
-            }">${d.delta >= 0 ? "+" : ""}${
-              n.kind === "target" ? `${(d.delta * 100).toFixed(0)}pt` : `${d.pct_change.toFixed(0)}%`
-            }</span>`
-          : "";
-
-      el.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:700;color:${rc.css}">
-          <span>${rc.role}</span>
-          ${isInt ? '<span style="color:#e9d5ff">✂</span>' : ""}
-        </div>
-        <div style="font-family:Inter,sans-serif;font-weight:600;color:#f4f4f5;font-size:10.5px;white-space:nowrap">${n.label}</div>
-        <div style="font-family:'JetBrains Mono',monospace;color:#d4d4d8;font-size:9.5px;white-space:nowrap">${valText}${deltaHtml}</div>
-      `;
-
-      el.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        onSelectNodeRef.current(n.id);
+      // Additive Halo Aura behind each 3D Core
+      const haloTex = createHaloTexture(th.accent);
+      textures.push(haloTex);
+      const glowMat = new THREE.SpriteMaterial({
+        map: haloTex,
+        transparent: true,
+        opacity: isInt || isTargetPayoff || n.kind === "target" ? 0.9 : 0.56,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
       });
-      el.addEventListener("mouseenter", () => setHoveredNodeId(n.id));
-      el.addEventListener("mouseleave", () => setHoveredNodeId(null));
+      materials.push(glowMat);
+      const glowSprite = new THREE.Sprite(glowMat);
+      glowSprite.position.set(p.x, p.y, p.z);
+      glowSprite.scale.set(n.kind === "target" ? 3.8 : 2.9, n.kind === "target" ? 3.8 : 2.9, 1);
+      scene.add(glowSprite);
 
-      const labelObj = new CSS2DObject(el);
-      labelObj.position.set(p.x, p.y + 1.08, p.z);
-      scene.add(labelObj);
+      // Vertical Drop Stem + Illuminated Deck Beacon
+      const deckY = n.kind === "symptom" || n.kind === "exogenous" || n.kind === "event"
+        ? FLOOR_Y + 0.14
+        : FLOOR_Y + 0.05;
+      const stemH = Math.max(0.25, p.y - deckY);
+      const stemGeo = new THREE.CylinderGeometry(0.022, 0.022, stemH, 8);
+      const stemMat = new THREE.MeshBasicMaterial({
+        color: th.num,
+        transparent: true,
+        opacity: 0.44,
+      });
+      geometries.push(stemGeo);
+      materials.push(stemMat);
+      const stem = new THREE.Mesh(stemGeo, stemMat);
+      stem.position.set(p.x, deckY + stemH / 2, p.z);
+      scene.add(stem);
 
-      nodeVisualRefs.current[n.id] = { mat, el, baseBorder: rc.border, baseOpacity: 1.0 };
+      const beaconMat = new THREE.MeshBasicMaterial({
+        color: th.num,
+        transparent: true,
+        opacity: 0.75,
+        side: THREE.DoubleSide,
+      });
+      materials.push(beaconMat);
+      const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+      beacon.rotation.x = -Math.PI / 2;
+      beacon.position.set(p.x, deckY + 0.02, p.z);
+      const beaconCore = new THREE.Mesh(innerBeaconGeo, beaconMat);
+      beaconCore.rotation.x = -Math.PI / 2;
+      beaconCore.position.set(p.x, deckY + 0.025, p.z);
+      scene.add(beacon, beaconCore);
+
+      if (n.kind === "target" || isInt) {
+        const waveMat = new THREE.MeshBasicMaterial({
+          color: th.num,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+        });
+        materials.push(waveMat);
+        const waveMesh = new THREE.Mesh(pulseRingGeo, waveMat);
+        waveMesh.rotation.x = -Math.PI / 2;
+        waveMesh.position.set(p.x, deckY + 0.03, p.z);
+        scene.add(waveMesh);
+        targetPulseWaves.push({
+          mesh: waveMesh,
+          mat: waveMat,
+          phase: n.kind === "target" ? 0 : 0.5,
+        });
+      }
+
+      // Register world-space anchor for crisp Retina HUD projection
+      // Place Traps below diamond (-1.12), upper nodes cleanly above crystal (+1.28 / +1.48 Target)
+      const labelOffsetY = n.kind === "symptom" ? -1.16 : n.kind === "target" ? 1.56 : 1.18;
+      hudNodes.push({
+        id: n.id,
+        kind: n.kind,
+        worldPos: new THREE.Vector3(p.x, p.y + labelOffsetY, p.z),
+      });
+
+      nodeVisualRefs.current[n.id] = {
+        coreMat,
+        wireMat,
+        glowMat,
+        stemMat,
+        beaconMat,
+        isTargetPayoff,
+        kind: n.kind,
+      };
     });
 
+    // Luminous Double-Sheath Energy Conduits & Multi-Photon Streamers
     const addEdgeCurve = (
       u: string,
       v: string,
@@ -472,132 +746,153 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       directed: boolean,
       emitPhotons: boolean,
       isCausal: boolean,
-      badgeText?: string
+      isSpurious = false,
+      fanOffset = 0
     ) => {
-      const p1 = posMap[u];
-      const p2 = posMap[v];
-      if (!p1 || !p2) return;
-      const v1 = new THREE.Vector3(p1.x, p1.y, p1.z);
-      const v2 = new THREE.Vector3(p2.x, p2.y, p2.z);
-      const mid = v1.clone().add(v2).multiplyScalar(0.5);
-      mid.y += Math.abs(v1.x - v2.x) > 8 ? 1.8 : 0.7;
+      const pu = posMap[u];
+      const pv = posMap[v];
+      if (!pu || !pv) return;
+
+      const v1 = new THREE.Vector3(pu.x, pu.y, pu.z);
+      const v2 = new THREE.Vector3(pv.x, pv.y, pv.z);
+      const mid = new THREE.Vector3().addVectors(v1, v2).multiplyScalar(0.5);
+      const dist = v1.distanceTo(v2);
+      mid.y += (dist > 7.5 ? 1.35 : 0.45) + fanOffset;
+      mid.z += (Math.abs(pu.z - pv.z) < 0.2 ? 0.55 : 0) + fanOffset * 0.35;
 
       const curve = new THREE.QuadraticBezierCurve3(v1, mid, v2);
-      const tubeGeo = new THREE.TubeGeometry(curve, 24, radius, 8, false);
-      const tubeMat = new THREE.MeshBasicMaterial({
+      const tubeGeo = new THREE.TubeGeometry(curve, 36, radius, 8, false);
+      const coreMat = new THREE.MeshBasicMaterial({
         color: colorHex,
         transparent: true,
         opacity: baseOpacity,
       });
       geometries.push(tubeGeo);
-      materials.push(tubeMat);
-      scene.add(new THREE.Mesh(tubeGeo, tubeMat));
+      materials.push(coreMat);
+      scene.add(new THREE.Mesh(tubeGeo, coreMat));
+
+      // Additive soft outer glow sheath on causal conduits
+      let sheathMat: THREE.MeshBasicMaterial | undefined;
+      if (isCausal && radius >= 0.04) {
+        const sheathGeo = new THREE.TubeGeometry(curve, 32, radius * 2.35, 8, false);
+        sheathMat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: baseOpacity * 0.22,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        geometries.push(sheathGeo);
+        materials.push(sheathMat);
+        scene.add(new THREE.Mesh(sheathGeo, sheathMat));
+      }
 
       let coneMat: THREE.MeshBasicMaterial | undefined;
       if (directed) {
-        const pt = curve.getPoint(0.84);
-        const tangent = curve.getTangent(0.84).normalize();
-        const coneGeo = new THREE.ConeGeometry(radius * 3.1, radius * 6.5, 10);
-        coneMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: baseOpacity });
+        const conePos = curve.getPoint(0.76);
+        const tangent = curve.getTangent(0.76);
+        const coneGeo = new THREE.ConeGeometry(Math.max(0.14, radius * 3.1), 0.36, 10);
+        coneMat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: Math.min(1, baseOpacity + 0.08),
+        });
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.copy(conePos);
+        cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
         geometries.push(coneGeo);
         materials.push(coneMat);
-        const cone = new THREE.Mesh(coneGeo, coneMat);
-        cone.position.copy(pt);
-        cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
         scene.add(cone);
+      }
+
+      const photonMats: THREE.MeshBasicMaterial[] = [];
+      if (emitPhotons) {
+        const count = radius >= 0.06 ? 3 : 2;
+        for (let k = 0; k < count; k++) {
+          const pOrbGeo = new THREE.SphereGeometry(radius * 2.1, 10, 10);
+          const pOrbMat = new THREE.MeshBasicMaterial({
+            color: 0xf4f4f0,
+            transparent: true,
+            opacity: baseOpacity,
+          });
+          const pMesh = new THREE.Mesh(pOrbGeo, pOrbMat);
+          geometries.push(pOrbGeo);
+          materials.push(pOrbMat);
+          photonMats.push(pOrbMat);
+          scene.add(pMesh);
+          pulsePackets.push({
+            mesh: pMesh,
+            curve,
+            speed: radius >= 0.06 ? 0.56 : 0.36,
+            offset: (k / count + Math.random() * 0.15) % 1,
+          });
+        }
       }
 
       edgeVisualRefs.current.push({
         u,
         v,
         isCausal,
+        isSpurious,
         key: `${u}->${v}`,
         baseOpacity,
-        tubeMat,
+        coreMat,
+        sheathMat,
         coneMat,
+        photonMats,
       });
-
-      if (emitPhotons) {
-        const orbGeo = new THREE.SphereGeometry(radius * 2.1, 10, 10);
-        const orbMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.92 });
-        geometries.push(orbGeo);
-        materials.push(orbMat);
-        const orb = new THREE.Mesh(orbGeo, orbMat);
-        scene.add(orb);
-        pulsePackets.push({
-          mesh: orb,
-          curve,
-          speed: 0.28 + Math.random() * 0.14,
-          offset: Math.random(),
-        });
-      }
-
-      if (badgeText) {
-        const bEl = document.createElement("div");
-        bEl.className = "rounded px-1.5 py-0.5 font-mono text-[9px] font-bold";
-        bEl.style.background = "rgba(24, 16, 42, 0.9)";
-        bEl.style.border = "1px solid rgba(251, 191, 36, 0.65)";
-        bEl.style.color = "#fcd34d";
-        bEl.textContent = badgeText;
-        const bObj = new CSS2DObject(bEl);
-        bObj.position.copy(curve.getPoint(0.5));
-        scene.add(bObj);
-      }
     };
 
-    if (mode === "correlation" || mode === "traps") {
-      const prunedPairSet = new Set(
-        prunedEdges.flatMap((p) => [`${p.source}->${p.target}`, `${p.target}->${p.source}`])
+    // Pre-build correlation filaments (faded in cleanly on Correlation/Traps modes or Prune Story with 0 rebuild flicker)
+    correlationEdges.forEach((ce, idx) => {
+      addEdgeCurve(
+        ce.source,
+        ce.target,
+        ce.is_spurious ? SEMANTIC.trap.numHex : SEMANTIC.neutral.numHex,
+        ce.is_spurious ? 0.036 : 0.02,
+        0,
+        false,
+        false,
+        false,
+        ce.is_spurious,
+        (idx % 3 - 1) * 0.48
       );
-      correlationEdges.forEach((ce) => {
-        if (mode === "traps" && !ce.is_spurious) return;
-        if (
-          mode === "traps" &&
-          ce.source !== targetNode &&
-          ce.target !== targetNode &&
-          !prunedPairSet.has(`${ce.source}->${ce.target}`)
-        ) {
-          return;
-        }
-        const col = ce.is_spurious ? 0xf43f5e : 0xf59e0b;
-        addEdgeCurve(ce.source, ce.target, col, 0.032, 0.65, false, false, false);
-      });
-    }
+    });
 
-    if (mode === "causal" || mode === "traps") {
-      causalEdges.forEach((e) => {
-        const key = `${e.source}->${e.target}`;
-        const isSev = severedSet.has(key);
-        const isEm = emergingSet.has(key);
-        const srcDelta = deltaMap[e.source];
-        const waveActive =
-          Object.keys(interventions).length > 0 &&
-          !isSev &&
-          srcDelta &&
-          Math.abs(srcDelta.delta) > 1e-3;
+    causalEdges.forEach((e) => {
+      const key = `${e.source}->${e.target}`;
+      const isSev = severedSet.has(key);
+      const isEm = emergingSet.has(key);
+      const srcDelta = deltaMap[e.source];
+      const waveActive = hasInterventions && !isSev && srcDelta && Math.abs(srcDelta.delta) > 1e-3;
 
-        let col = 0x818cf8;
-        if (isSev) col = 0xf59e0b;
-        else if (isEm) col = 0xfbbf24;
-        else if (waveActive) col = 0xc084fc;
-        else if (e.is_direct_to_target) col = 0xfb7185;
-        else if (e.weight < 0) col = 0x10b981;
+      let col: number =
+        e.weight < 0
+          ? SEMANTIC.mitigator.numHex
+          : e.is_direct_to_target
+          ? SEMANTIC.trap.numHex
+          : SEMANTIC.cause.numHex;
+      if (isSev) col = SEMANTIC.event.numHex;
+      else if (isEm) col = SEMANTIC.event.numHex;
+      else if (waveActive && isTargetFixed) col = SEMANTIC.mitigator.numHex;
+      else if (waveActive) col = SEMANTIC.cause.numHex;
 
-        const baseOpacity = isSev ? 0.28 : mode === "traps" ? 0.3 : 0.85;
-        const rad = waveActive ? 0.062 : Math.max(0.032, Math.min(0.056, Math.abs(e.weight) * 0.058));
-        addEdgeCurve(
-          e.source,
-          e.target,
-          col,
-          rad,
-          baseOpacity,
-          true,
-          !isSev && mode === "causal",
-          true,
-          isSev ? "✂ CUT" : undefined
-        );
-      });
-    }
+      const baseOpacity = isSev ? 0.32 : 0.92;
+      const rad = waveActive
+        ? 0.072
+        : Math.max(0.04, Math.min(0.064, Math.abs(e.weight) * 0.064));
+      addEdgeCurve(
+        e.source,
+        e.target,
+        col,
+        rad,
+        baseOpacity,
+        true,
+        !isSev,
+        true,
+        false
+      );
+    });
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -605,6 +900,16 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
 
     const onDown = (ev: PointerEvent) => {
       downPos = { x: ev.clientX, y: ev.clientY };
+    };
+    const onMove = (ev: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(pickableMeshes, false);
+      const hitId = hits.length > 0 ? (hits[0].object.userData?.nodeId as string | null) : null;
+      renderer.domElement.style.cursor = hitId ? "pointer" : "grab";
+      setHoveredNodeId((prev) => (prev === hitId ? prev : hitId));
     };
     const onUp = (ev: PointerEvent) => {
       const dist = Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y);
@@ -621,6 +926,7 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       }
     };
     renderer.domElement.addEventListener("pointerdown", onDown);
+    renderer.domElement.addEventListener("pointermove", onMove);
     renderer.domElement.addEventListener("pointerup", onUp);
 
     const onResize = () => {
@@ -631,7 +937,6 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      labelRenderer.setSize(w, h);
     };
     window.addEventListener("resize", onResize);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
@@ -639,15 +944,29 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
 
     let animId = 0;
     const clock = new THREE.Clock();
+    const projVec = new THREE.Vector3();
+
     const tick = () => {
       animId = requestAnimationFrame(tick);
       const dt = Math.min(0.05, clock.getDelta());
+      const elapsed = clock.elapsedTime;
+
       controls.autoRotate = autoOrbitRef.current;
-      controls.autoRotateSpeed = 0.9;
+      controls.autoRotateSpeed = 0.7;
       controls.update();
 
-      animatedRings.forEach((r) => {
-        r.rotation.z += dt * 1.1;
+      dustField.rotation.y += dt * 0.015;
+      spinningParts.forEach((sp) => {
+        sp.mesh.rotation.y += dt * sp.speed;
+      });
+      gyroscopeRings.forEach((gr) => {
+        gr.mesh.rotation.x += dt * gr.rx;
+        gr.mesh.rotation.y += dt * gr.ry;
+      });
+      targetPulseWaves.forEach((pw) => {
+        const t = (elapsed * 0.55 + pw.phase) % 1;
+        pw.mesh.scale.setScalar(0.85 + t * 1.9);
+        pw.mat.opacity = (1 - t) * 0.55;
       });
       pulsePackets.forEach((p) => {
         p.offset = (p.offset + dt * p.speed) % 1;
@@ -655,7 +974,27 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       });
 
       renderer.render(scene, camera);
-      labelRenderer.render(scene, camera);
+
+      // Update pixel-sharp screen-projected HTML HUD tags directly via DOM refs (0 React re-renders)
+      const w = container.clientWidth || 900;
+      const h = container.clientHeight || 500;
+      const showTags = showHudTagsRef.current;
+      hudNodes.forEach(({ id, worldPos }) => {
+        const el = labelDivRefs.current[id];
+        if (!el) return;
+        projVec.copy(worldPos).project(camera);
+        if (!showTags || projVec.z > 1 || projVec.z < -1) {
+          el.style.visibility = "hidden";
+          return;
+        }
+        const sx = (projVec.x * 0.5 + 0.5) * w;
+        const sy = (-projVec.y * 0.5 + 0.5) * h;
+        const clampedX = Math.max(76, Math.min(w - 76, sx));
+        const clampedY = Math.max(26, Math.min(h - 32, sy));
+        el.style.visibility = "visible";
+        el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        el.style.zIndex = String(Math.round((1 - projVec.z) * 100));
+      });
     };
     tick();
 
@@ -664,12 +1003,13 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       window.removeEventListener("resize", onResize);
       ro?.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointermove", onMove);
       renderer.domElement.removeEventListener("pointerup", onUp);
       controls.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
+      textures.forEach((t) => t.dispose());
       renderer.dispose();
-      container.innerHTML = "";
     };
   }, [
     nodes,
@@ -677,74 +1017,286 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
     correlationEdges,
     prunedEdges,
     targetNode,
-    mode,
     posMap,
-    interventions,
+    deltaMap,
     severedSet,
     emergingSet,
-    deltaMap,
+    interventions,
+    explodeDepth,
+  ]);
+
+  // Trigger resize smoothly when entering/exiting fullscreen
+  useEffect(() => {
+    window.dispatchEvent(new Event("resize"));
+  }, [isFullscreen]);
+
+  // Reactive opacity / highlight / pruning story transitions
+  useEffect(() => {
+    Object.entries(nodeVisualRefs.current).forEach(([nid, ref]) => {
+      const pruneDimmed =
+        pruneAnimStep >= 2 &&
+        nid !== targetNode &&
+        (ref.kind === "symptom" || ref.kind === "exogenous");
+
+      const keepFull =
+        !pruneDimmed &&
+        (ref.isTargetPayoff ||
+          !connectedSet ||
+          connectedSet.has(nid) ||
+          nid in interventions);
+
+      ref.coreMat.opacity = keepFull ? 0.94 : 0.36;
+      ref.wireMat.opacity = keepFull ? 0.72 : 0.2;
+      ref.glowMat.opacity = keepFull ? 0.88 : 0.18;
+      ref.stemMat.opacity = keepFull ? 0.44 : 0.14;
+      ref.beaconMat.opacity = keepFull ? 0.75 : 0.25;
+
+      const labelEl = labelDivRefs.current[nid];
+      if (labelEl) {
+        labelEl.style.opacity = keepFull ? "1" : "0.42";
+      }
+    });
+
+    edgeVisualRefs.current.forEach((er) => {
+      const isPairHi =
+        highlightedPair &&
+        ((highlightedPair[0] === er.u && highlightedPair[1] === er.v) ||
+          (highlightedPair[1] === er.u && highlightedPair[0] === er.v));
+      const touchesFocus = focusNode && (er.u === focusNode || er.v === focusNode);
+      const isSel = selectedEdgeKey === er.key;
+
+      let op = er.baseOpacity;
+
+      if (pruneAnimStep >= 0) {
+        if (!er.isCausal) {
+          if (pruneAnimStep === 0) op = er.isSpurious ? 0.82 : 0.45;
+          else if (pruneAnimStep === 1) op = er.isSpurious ? 0.62 : 0.1;
+          else if (pruneAnimStep === 2) op = er.isSpurious ? 0.15 : 0.04;
+          else op = 0.02;
+        } else {
+          if (pruneAnimStep === 0) op = 0.25;
+          else if (pruneAnimStep === 1) op = 0.86;
+          else op = 1.0;
+        }
+      } else if (!er.isCausal) {
+        if (mode === "causal") {
+          op = 0;
+        } else if (highlightedPair) {
+          op = isPairHi ? 0.95 : 0.08;
+        } else if (mode === "traps") {
+          op = er.isSpurious ? 0.65 : 0;
+        } else {
+          op = er.isSpurious ? 0.56 : 0.22;
+        }
+      } else {
+        if (mode === "correlation") {
+          op = 0.15;
+        } else if (mode === "traps") {
+          op = 0.34;
+        } else if (highlightedPair) {
+          op = isPairHi ? 1.0 : 0.14;
+        } else if (focusNode) {
+          const keepSurgeryFlow = !hoveredNodeId && hasInterventions;
+          op = touchesFocus ? 1.0 : keepSurgeryFlow ? 0.86 : 0.24;
+        } else if (isSel) {
+          op = 1.0;
+        }
+      }
+
+      er.coreMat.opacity = op;
+      if (er.sheathMat) er.sheathMat.opacity = op * 0.24;
+      if (er.coneMat) er.coneMat.opacity = Math.min(1, op);
+      er.photonMats.forEach((pm) => {
+        pm.opacity = op > 0.45 ? 0.96 : 0;
+      });
+    });
+  }, [
+    mode,
+    focusNode,
+    hoveredNodeId,
+    connectedSet,
+    highlightedPair,
+    selectedEdgeKey,
+    interventions,
+    posMap,
+    pruneAnimStep,
+    hasInterventions,
+    targetNode,
   ]);
 
   if (webglError) {
     return (
-      <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-2 bg-[#05060A] p-6 text-center text-xs text-zinc-400">
-        <Box className="h-7 w-7 text-indigo-400" />
-        <p className="font-semibold text-zinc-200">3D WebGL View Unavailable</p>
-        <p>{webglError} Switch back to 2D Graph above to continue interacting cleanly.</p>
+      <div className="flex h-full min-h-[380px] flex-col items-center justify-center rounded-md border border-[#262928] bg-[#0B0C0B] p-6 text-center">
+        <Box className="mb-2 h-8 w-8 text-indigo-400" />
+        <h3 className="text-sm font-bold text-[#F4F4F0]">WebGL 3D View Unavailable</h3>
+        <p className="mt-1 max-w-md text-xs text-[#CBD5E1]">{webglError}</p>
       </div>
     );
   }
 
   return (
-    <div className="relative h-full min-h-[260px] w-full overflow-hidden bg-[#05060A]">
-      <div ref={mountRef} className="h-full w-full" />
+    <div
+      className="relative h-full min-h-[380px] w-full overflow-hidden"
+      style={{
+        background:
+          "radial-gradient(circle at 50% 40%, rgba(28, 36, 56, 0.44) 0%, rgba(14, 18, 17, 0.9) 48%, #0B0C0B 85%)",
+      }}
+    >
+      <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
 
-      {/* 3D Camera Exploration Controls */}
-      <div className="absolute right-3 top-3 z-10 flex flex-wrap items-center gap-1 rounded-xl border border-white/10 bg-[#06070B]/85 p-1 text-[11px] backdrop-blur">
+      {/* Crisp Retina DOM Projected Glass Tags Tracking Each 3D Reactor Core */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {nodes.map((n) => {
+          const th = getNodeTheme(n);
+          const d = deltaMap[n.id];
+          const displayVal = d ? d.after : n.current_value;
+          const isTargetPayoff = n.id === targetNode && isTargetFixed;
+          const isSelected = selectedNodeId === n.id;
+
+          const valText =
+            n.kind === "target"
+              ? isTargetPayoff && d
+                ? `${(d.before * 100).toFixed(0)}% → ${(d.after * 100).toFixed(0)}%`
+                : `${(displayVal * 100).toFixed(1)}%`
+              : `${displayVal.toFixed(Math.abs(displayVal) < 10 ? 2 : 1)} ${n.unit}`.trim();
+
+          const deltaBadge =
+            d && Math.abs(d.pct_change) >= 0.5
+              ? `${d.delta >= 0 ? "+" : ""}${
+                  n.kind === "target" ? `${(d.delta * 100).toFixed(0)}pt` : `${d.pct_change.toFixed(0)}%`
+                }`
+              : null;
+
+          return (
+            <button
+              key={n.id}
+              ref={(el) => {
+                labelDivRefs.current[n.id] = el;
+              }}
+              type="button"
+              onClick={() => onSelectNode(n.id)}
+              onMouseEnter={() => setHoveredNodeId(n.id)}
+              onMouseLeave={() => setHoveredNodeId(null)}
+              style={{ visibility: "hidden" }}
+              className={`pointer-events-auto absolute left-0 top-0 min-w-[126px] max-w-[162px] rounded-md border px-2.5 py-1 text-left shadow-xl backdrop-blur-md transition-opacity duration-300 ${
+                th.borderClass
+              } ${isSelected ? "ring-2 ring-white/55" : "hover:border-white/40"}`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span
+                  className="truncate font-mono text-[9.5px] font-bold uppercase tracking-wider"
+                  style={{ color: th.accent }}
+                >
+                  {th.role}
+                </span>
+                {n.id in interventions && (
+                  <span className="shrink-0 font-mono text-[9.5px] font-bold text-indigo-200">
+                    DO(X)
+                  </span>
+                )}
+              </div>
+              <div className="truncate text-[11.5px] font-semibold leading-tight text-[#F4F4F0]">
+                {n.label}
+              </div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-2 font-mono text-[11px]">
+                <span className={isTargetPayoff ? "font-bold text-emerald-300" : "text-[#CBD5E1]"}>
+                  {valText}
+                </span>
+                {deltaBadge && (
+                  <span
+                    className={`font-bold ${
+                      d!.delta < 0 ? "text-emerald-400" : "text-indigo-300"
+                    }`}
+                  >
+                    {deltaBadge}
+                  </span>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Top Right Spatial Camera & Layer Controls (Rounded Pill Capsule) */}
+      <div className="absolute right-3 top-3 flex flex-wrap items-center gap-1 rounded-full border border-[#262928] bg-[#131514]/95 p-1 shadow-xl backdrop-blur-md">
         {(
           [
-            ["perspective", "Orbit"],
+            ["stage", "3D Stage"],
+            ["angle", "Hero Angle"],
             ["top", "Top"],
-            ["traps", "Z-Traps"],
-          ] as ["perspective" | "top" | "traps", string][]
-        ).map(([key, lbl]) => (
+            ["side", "Z-Depth"],
+          ] as const
+        ).map(([k, lbl]) => (
           <button
-            key={key}
-            onClick={() => applyCameraPreset(key)}
-            className={`rounded-lg px-2 py-1 font-medium transition ${
-              cameraPreset === key
-                ? "bg-indigo-500/25 text-indigo-200"
-                : "text-zinc-400 hover:text-zinc-200"
+            key={k}
+            type="button"
+            onClick={() => setCameraPreset(k)}
+            className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+              camPreset === k
+                ? "bg-[#F4F4F0] text-[#0B0C0B] font-semibold"
+                : "text-[#CBD5E1] hover:text-[#F4F4F0]"
             }`}
           >
             {lbl}
           </button>
         ))}
 
+        <div className="mx-0.5 h-4 w-px bg-[#262928]" />
+
         <button
-          onClick={() => setAutoOrbit((v) => !v)}
-          className={`flex items-center gap-1 rounded-lg px-2 py-1 font-medium transition ${
-            autoOrbit ? "bg-emerald-500/20 text-emerald-300" : "text-zinc-400 hover:text-zinc-200"
+          type="button"
+          onClick={() => setExplodeDepth((d) => !d)}
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+            explodeDepth
+              ? "bg-indigo-500/20 text-indigo-200"
+              : "text-[#CBD5E1] hover:text-[#F4F4F0]"
+          }`}
+          title="Separate Trap Quarantine Deck further in Z depth"
+        >
+          <Layers className="h-3.5 w-3.5" />
+          <span>Explode Z</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowHudTags((v) => !v)}
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+            showHudTags ? "text-emerald-300" : "text-[#94A3B8] hover:text-[#F4F4F0]"
+          }`}
+          title="Toggle floating node badges"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span>Labels</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAutoOrbit((a) => !a)}
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+            autoOrbit
+              ? "bg-emerald-500/20 text-emerald-300"
+              : "text-[#CBD5E1] hover:text-[#F4F4F0]"
           }`}
         >
-          {autoOrbit ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+          {autoOrbit ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           <span>Spin</span>
         </button>
 
         <button
-          onClick={() => applyCameraPreset("perspective")}
-          title="Reset 3D Camera"
-          className="rounded-lg p-1 text-zinc-400 hover:text-white"
+          type="button"
+          onClick={() => setCameraPreset("stage")}
+          className="rounded-full p-1.5 text-[#CBD5E1] hover:bg-[#1E2220] hover:text-[#F4F4F0]"
+          title="Reset Camera"
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      {/* 3D Interaction Hint */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-lg border border-white/10 bg-[#06070B]/85 px-3 py-1.5 text-[11px] text-zinc-300 backdrop-blur">
+      {/* Bottom Spatial Legend Pill */}
+      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-full border border-[#262928] bg-[#131514]/95 px-3.5 py-1.5 text-xs text-[#CBD5E1] backdrop-blur-md">
         <Compass className="h-3.5 w-3.5 text-indigo-400" />
         <span>
-          <strong>3D Spatial DAG</strong> · Drag to orbit 360° · Scroll to zoom · Right-drag to pan · Traps offset forward on Z-axis
+          <strong className="text-[#F4F4F0]">Spatial 3D Twin</strong> · Gyroscope = Target · Hex Rotor = Lever · Foreground Rose Deck = Quarantined Traps
         </span>
       </div>
     </div>

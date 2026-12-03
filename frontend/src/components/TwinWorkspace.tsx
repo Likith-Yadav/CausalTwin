@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  AlertOctagon,
+  AlertTriangle,
   ArrowRight,
-  Box,
   CheckCircle2,
   RotateCcw,
   Scissors,
@@ -309,16 +308,16 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
     .slice(0, 3);
 
     return (
-    <div className="flex flex-col gap-2.5 xl:h-[calc(100vh-74px)] xl:min-h-[580px]">
-      {/* Non-Spoiler 3-Act Diagnostic Hero Banner */}
+    <div className="flex flex-col gap-2.5 xl:h-[calc(100vh-72px)] xl:min-h-[580px]">
+      {/* Non-Spoiler 3-Act Diagnostic Header Strip (Rounded Bento Banner + Pill Controls) */}
       <div
         data-tour="risk-banner"
-        className="glass-card flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/25 px-4 py-2"
+        className="glass-card flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-[20px] px-4 py-2"
       >
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2.5 font-mono">
+          <div className="flex items-center gap-3 font-mono">
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+              <div className="font-sans text-xs font-medium text-[#94A3B8]">
                 Incident Risk
               </div>
               <div
@@ -332,12 +331,12 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
 
             {hasActiveIntervention && (
               <>
-                <ArrowRight className="h-4 w-4 text-zinc-500" />
+                <ArrowRight className="h-4 w-4 text-[#94A3B8]" />
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                  <div className="font-sans text-xs font-medium text-[#94A3B8]">
                     {isTrapAttempt ? "After Trap do(X)" : "After do(X) Surgery"}
                   </div>
-                  <div className="flex items-baseline gap-2">
+                  <div className="flex flex-wrap items-baseline gap-2">
                     <span
                       className={`text-xl font-extrabold ${
                         postPct <= targetRisk * 100 + 2
@@ -350,7 +349,7 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                       {postPct.toFixed(1)}%
                     </span>
                     <span
-                      className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                         isTrapAttempt
                           ? "bg-rose-500/20 text-rose-300"
                           : "bg-emerald-500/20 text-emerald-300"
@@ -360,13 +359,19 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                       {deltaPts.toFixed(1)} pts {isTrapAttempt ? "· Trap!" : ""}
                     </span>
                     {appliedLabels && (
-                      <span className="hidden md:inline text-[11px] text-zinc-400">
+                      <span className="hidden md:inline font-sans text-xs text-[#CBD5E1]">
                         via {appliedLabels}
                       </span>
                     )}
                     {simResult?.oracle_post_failure_prob != null && (
-                      <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                        Oracle True: {(simResult.oracle_post_failure_prob * 100).toFixed(1)}%
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                          simResult.oracle_post_failure_prob <= targetRisk + 0.05
+                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                            : "border-amber-500/45 bg-amber-500/15 text-amber-200"
+                        }`}
+                      >
+                        Oracle: {(simResult.oracle_post_failure_prob * 100).toFixed(1)}%
                       </span>
                     )}
                   </div>
@@ -376,61 +381,67 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
           </div>
 
           {!hasActiveIntervention ? (
-            <div className="hidden lg:flex items-center gap-1.5 rounded-full border border-white/10 bg-[#05060A]/90 px-2.5 py-1 text-[11px]">
+            <div className="hidden lg:flex items-center gap-1 rounded-full border border-[#262928] bg-[#0E100F] p-1 text-xs">
               <button
                 onClick={() => {
                   setGraphMode("traps");
                   setSidebarTab("traps");
                 }}
-                className={`rounded-full px-2 py-0.5 font-semibold transition ${
+                className={`rounded-full px-3 py-1 font-semibold transition ${
                   graphMode === "traps" || sidebarTab === "traps"
-                    ? "bg-rose-500/20 text-rose-200"
-                    : "text-zinc-400 hover:text-rose-200"
+                    ? "bg-rose-500/20 text-rose-300"
+                    : "text-[#CBD5E1] hover:text-rose-300"
                 }`}
               >
                 1 · Spot Traps ({trapCount})
               </button>
-              <span className="text-zinc-600">→</span>
+              <span className="text-[#94A3B8]">→</span>
               <button
                 onClick={() => {
                   setGraphMode("causal");
                   setSidebarTab("inspect");
                 }}
-                className={`rounded-full px-2 py-0.5 font-semibold transition ${
+                className={`rounded-full px-3 py-1 font-semibold transition ${
                   graphMode === "causal" && sidebarTab === "inspect"
-                    ? "bg-indigo-500/20 text-indigo-200"
-                    : "text-zinc-400 hover:text-indigo-200"
+                    ? "bg-indigo-500/20 text-indigo-300"
+                    : "text-[#CBD5E1] hover:text-indigo-300"
                 }`}
               >
                 2 · Trace Causes
               </button>
-              <span className="text-zinc-600">→</span>
+              <span className="text-[#94A3B8]">→</span>
               <button
                 onClick={handleFindOptimalFix}
-                className="rounded-full px-2 py-0.5 font-semibold text-emerald-300 hover:bg-emerald-500/15 transition"
+                className="rounded-full px-3 py-1 font-semibold text-emerald-300 hover:bg-emerald-500/15 transition"
               >
-                3 · Apply Minimal Fix (≤ {(targetRisk * 100).toFixed(0)}%)
+                3 · Apply Fix (≤ <span className="font-mono">{(targetRisk * 100).toFixed(0)}%</span>)
               </button>
+              {oracleOverview && oracleOverview.cases_succeeded === 0 && (
+                <span className="hidden lg:inline-flex items-center gap-1 rounded-full border border-amber-500/45 bg-[#1A160D] px-2.5 py-0.5 font-mono text-[11px] text-amber-200">
+                  <AlertTriangle className="h-3 w-3 text-amber-400" />
+                  Partial Saturation Limit ({(oracleOverview.oracle_mean_baseline_prob * 100).toFixed(0)}% → {(oracleOverview.oracle_mean_post_prob * 100).toFixed(0)}%)
+                </span>
+              )}
             </div>
           ) : (
             isFixVerified &&
             oracleOverview && (
               <div
-                className={`hidden lg:flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] ${
+                className={`hidden lg:flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
                   oracleOverview.cases_succeeded > 0
-                    ? "border-emerald-500/30 bg-emerald-950/25 text-emerald-300"
-                    : "border-indigo-500/30 bg-indigo-950/25 text-indigo-200"
+                    ? "border-emerald-500/35 bg-[#0B2219] text-emerald-300"
+                    : "border-amber-500/45 bg-[#1A160D] text-amber-200"
                 }`}
               >
-                <CheckCircle2
-                  className={`h-3.5 w-3.5 ${
-                    oracleOverview.cases_succeeded > 0 ? "text-emerald-400" : "text-indigo-400"
-                  }`}
-                />
-                <span>
+                {oracleOverview.cases_succeeded > 0 ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+                )}
+                <span className="font-mono">
                   {oracleOverview.cases_succeeded > 0
-                    ? `True Simulator Oracle: ${oracleOverview.cases_succeeded}/${oracleOverview.cases_tested} incidents solved`
-                    : `Oracle Check: ${(oracleOverview.oracle_mean_baseline_prob * 100).toFixed(0)}% → ${(oracleOverview.oracle_mean_post_prob * 100).toFixed(0)}% (${oracleOverview.oracle_mean_trap_delta_pts.toFixed(1)}pt trap)`}
+                    ? `True Simulator Oracle: ${oracleOverview.cases_succeeded}/${oracleOverview.cases_tested} solved`
+                    : `Partial Saturation Limit: ${(oracleOverview.oracle_mean_baseline_prob * 100).toFixed(0)}% → ${(oracleOverview.oracle_mean_post_prob * 100).toFixed(0)}% (${oracleOverview.oracle_mean_trap_delta_pts.toFixed(1)}pt trap)`}
                 </span>
               </div>
             )
@@ -439,50 +450,16 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {loadingSim && hasActiveIntervention && (
-            <span className="font-mono text-[11px] text-indigo-300 animate-pulse">
+            <span className="font-mono text-xs text-indigo-300 animate-pulse">
               Simulating…
             </span>
           )}
-
-          <button
-            onClick={() => {
-              setSidebarTab("traps");
-              setGraphMode("traps");
-              if (presenterActive) {
-                presenterManualSyncRef.current = true;
-                onSyncPresenterStep?.(2);
-              }
-            }}
-            className="flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 transition"
-          >
-            <AlertOctagon className="h-3.5 w-3.5 text-rose-400" />
-            <span>Correlation traps ({trapCount})</span>
-          </button>
-
-          <button
-            onClick={() => {
-              const next = renderView === "2d" ? "3d" : "2d";
-              setRenderView(next);
-              if (presenterActive && next === "3d") {
-                presenterManualSyncRef.current = true;
-                onSyncPresenterStep?.(4);
-              }
-            }}
-            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-              renderView === "3d"
-                ? "border-indigo-400/50 bg-indigo-500/25 text-indigo-200"
-                : "border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white"
-            }`}
-          >
-            <Box className="h-3.5 w-3.5 text-indigo-400" />
-            <span>{renderView === "3d" ? "Back to 2D" : "Explore in 3D"}</span>
-          </button>
 
           {!hasActiveIntervention ? (
             <button
               onClick={handleFindOptimalFix}
               disabled={applyingFix}
-              className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-emerald-500 px-3 py-1.5 text-xs font-bold text-zinc-950 shadow-md shadow-indigo-500/20 hover:brightness-110 disabled:opacity-75 transition"
+              className="flex items-center gap-1.5 rounded-full bg-emerald-500 px-4 py-1.5 text-xs font-bold text-[#0B0C0B] shadow-md hover:bg-emerald-400 disabled:opacity-75 transition"
             >
               <Wand2 className="h-3.5 w-3.5" />
               <span>{applyingFix ? "Solving & Applying…" : "Apply Minimal Fix"}</span>
@@ -493,7 +470,7 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                 setInterventions({});
                 setSelectedNodeId(null);
               }}
-              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:text-white"
+              className="flex items-center gap-1.5 rounded-full border border-[#353937] bg-[#1A1D1B] px-3.5 py-1.5 text-xs font-semibold text-[#F4F4F0] hover:border-[#4B5563]"
             >
               <RotateCcw className="h-3.5 w-3.5" /> Clear Surgery
             </button>
@@ -502,7 +479,7 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
       </div>
 
       <div className="grid flex-1 min-h-0 grid-cols-1 gap-3 xl:grid-cols-12">
-        {/* Left: Full-Height 2D / 3D Causal Graph (Never Squished) */}
+        {/* Left: Full-Height 2D Map / 3D Depth Causal Graph */}
         <div className="flex h-full min-h-[340px] flex-col xl:col-span-8">
           <div className="flex-1 min-h-0">
             <CausalGraphCanvas
@@ -550,7 +527,6 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
               severedEdges={simResult?.severed_edges || []}
               nodeDeltas={simResult?.node_deltas || []}
               emergingEdgeKeys={emergingEdgeKeys}
-              onFindOptimalFix={handleFindOptimalFix}
               onResetInterventions={() => {
                 setInterventions({});
                 setSelectedNodeId(null);
@@ -559,11 +535,14 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
               isStreaming={isStreaming}
               onToggleStream={onToggleStream}
               onTriggerShock={onTriggerShock}
+              riskPct={basePct}
+              postRiskPct={postPct}
+              onApplyMinimalFix={handleFindOptimalFix}
             />
           </div>
         </div>
 
-        {/* Right: Counterfactual Outcome Chart (when active) + Contextual Sidebar */}
+        {/* Right: Counterfactual Outcome Chart + Mode-Reactive Sidebar */}
         <div className="flex h-full min-h-0 flex-col gap-2.5 xl:col-span-4">
           <AnimatePresence>
             {hasActiveIntervention && simResult && (
@@ -572,15 +551,15 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2 }}
-                className="glass-card shrink-0 space-y-2 rounded-2xl border border-violet-500/35 px-3 py-2.5"
+                className="glass-card shrink-0 space-y-2 rounded-[20px] border border-[#353937] px-3.5 py-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-violet-300">
-                    <Scissors className="h-3 w-3" /> Counterfactual Outcome
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#F4F4F0]">
+                    <Scissors className="h-3.5 w-3.5 text-indigo-400" /> Counterfactual Outcome
                   </div>
                   <div className="flex items-center gap-2 font-mono">
-                    <span className="text-xs text-zinc-400 line-through">{basePct.toFixed(1)}%</span>
-                    <ArrowRight className="h-3 w-3 text-zinc-500" />
+                    <span className="text-xs text-[#94A3B8] line-through">{basePct.toFixed(1)}%</span>
+                    <ArrowRight className="h-3 w-3 text-[#94A3B8]" />
                     <span
                       className={`text-sm font-extrabold ${
                         postPct <= targetRisk * 100
@@ -593,47 +572,48 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                       {postPct.toFixed(1)}%
                     </span>
                     <span
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      className={`rounded px-1.5 py-0.5 text-xs font-bold ${
                         deltaPts < -1 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"
                       }`}
                     >
                       {deltaPts >= 0 ? "+" : ""}
                       {deltaPts.toFixed(1)}pt
                     </span>
-                    <button
-                      onClick={() => {
-                        setInterventions({});
-                        setSelectedNodeId(null);
-                      }}
-                      title="Clear Intervention"
-                      className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-zinc-300 hover:text-white"
-                    >
-                      Clear
-                    </button>
+                      <button
+                        onClick={() => {
+                          setInterventions({});
+                          setSelectedNodeId(null);
+                        }}
+                        title="Clear Intervention"
+                        className="rounded-full border border-[#262928] bg-[#0E100F] px-2.5 py-0.5 font-sans text-xs text-[#CBD5E1] hover:text-[#F4F4F0]"
+                      >
+                        Clear
+                      </button>
                   </div>
                 </div>
 
-                <div className="w-full rounded-xl border border-white/[0.08] bg-[#05060A] p-1.5">
-                  <div className="mb-0.5 flex items-center justify-between gap-2 px-1">
-                    <span className="truncate font-mono text-[9px] font-semibold uppercase tracking-wider text-zinc-400">
+                <div className="arch-well w-full rounded-md p-2">
+                  <div className="mb-1 flex items-center justify-between gap-2 px-1">
+                    <span className="truncate font-mono text-[11px] font-semibold text-[#CBD5E1]">
                       Risk Projection · CI [{(simResult.ci_low * 100).toFixed(0)}–{(simResult.ci_high * 100).toFixed(0)}%]
                     </span>
-                    <span className="shrink-0 whitespace-nowrap font-mono text-[9px] text-zinc-500">
-                      Unmitigated vs do(X)
+                    <span className="shrink-0 whitespace-nowrap text-xs text-[#94A3B8]">
+                      Slate = Unmitigated
                     </span>
                   </div>
                   <div className="h-[88px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={simResult.trajectory} margin={{ top: 4, right: 14, left: -24, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                        <XAxis dataKey="label" tick={{ fill: "#71717a", fontSize: 9 }} interval={5} />
-                        <YAxis domain={[0, 100]} tick={{ fill: "#71717a", fontSize: 9 }} unit="%" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#262928" vertical={false} />
+                        <XAxis dataKey="label" tick={{ fill: "#94A3B8", fontSize: 10 }} interval={5} />
+                        <YAxis domain={[0, 100]} tick={{ fill: "#94A3B8", fontSize: 10 }} unit="%" />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: "#0B0D14",
-                            border: "1px solid rgba(255,255,255,0.12)",
-                            borderRadius: "8px",
-                            fontSize: "11px",
+                            backgroundColor: "#131514",
+                            border: "1px solid #353937",
+                            borderRadius: "6px",
+                            fontSize: "12px",
+                            color: "#F4F4F0",
                           }}
                         />
                         <Area
@@ -649,7 +629,7 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                           isAnimationActive={false}
                           type="monotone"
                           dataKey="unmitigated_risk"
-                          stroke="#f43f5e"
+                          stroke="#94a3b8"
                           strokeDasharray="4 3"
                           fill="none"
                           strokeWidth={1.6}
@@ -659,9 +639,9 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                           isAnimationActive={false}
                           type="monotone"
                           dataKey="counterfactual_risk"
-                          stroke="#10b981"
+                          stroke="#34d399"
                           fill="#10b981"
-                          fillOpacity={0.2}
+                          fillOpacity={0.22}
                           strokeWidth={2.2}
                           name="do(X) Risk %"
                         />
@@ -675,7 +655,7 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                     {topAffectedDeltas.slice(0, 2).map((d) => (
                       <span
                         key={d.node_id}
-                        className="rounded-md border border-emerald-500/25 bg-emerald-950/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200"
+                        className="rounded-full border border-emerald-500/35 bg-[#0B2219] px-2.5 py-0.5 font-mono text-xs text-emerald-300"
                       >
                         {d.label}: {d.before.toFixed(1)} → {d.after.toFixed(1)} {d.unit}
                       </span>
@@ -689,6 +669,7 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
           <div className="flex-1 min-h-0">
           <TwinSidebar
             analysis={analysis}
+            graphMode={graphMode}
             activeTab={sidebarTab}
             onChangeTab={(tab) => {
               setSidebarTab(tab);

@@ -103,9 +103,9 @@ export function buildPresenterSteps(
     {
       id: "minimal_fix",
       timeTag: "1:40",
-      title: `5. Minimal Fix (${basePct}% → ${afterPct}%) & 3D Explorer`,
-      talkingPoint: `Bounded L1 search adjusts ${primaryLever} to bring risk from ${basePct}% down to ${afterPct}%, cascading live in 3D space. ${oraclePhrase}`,
-      uiCue: `3D Explorer · do(${primaryLever})`,
+      title: `5. Minimal Fix (${basePct}% → ${afterPct}%) & 3D Depth`,
+      talkingPoint: `Bounded L1 search adjusts ${primaryLever} to bring risk from ${basePct}% down to ${afterPct}%, cascading live across 3D depth planes. ${oraclePhrase}`,
+      uiCue: `3D Depth · do(${primaryLever})`,
     },
     {
       id: "lock_switch",
@@ -164,26 +164,26 @@ export const PresenterOverlay: React.FC<PresenterOverlayProps> = ({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 24 }}
           transition={{ duration: 0.25 }}
-          className="pointer-events-auto w-[min(94vw,760px)] rounded-2xl border border-indigo-400/45 bg-[#090B14]/95 p-4 shadow-2xl shadow-indigo-950/70 backdrop-blur-xl"
+          className="pointer-events-auto w-[min(94vw,760px)] rounded-3xl border border-[#2F3331] bg-[#131514]/95 p-4 shadow-2xl backdrop-blur-md"
         >
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1 rounded-full bg-indigo-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-300 ring-1 ring-indigo-400/40">
-                <Presentation className="h-3 w-3" /> Presenter Mode · {step.timeTag}
+              <span className="flex items-center gap-1 rounded-full border border-emerald-400/40 bg-[#0E1A16] px-3 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                <Presentation className="h-3.5 w-3.5" /> Presenter Mode · {step.timeTag}
               </span>
-              <span className="font-mono text-[11px] text-emerald-300">{step.uiCue}</span>
+              <span className="font-mono text-[12px] text-indigo-300">{step.uiCue}</span>
             </div>
 
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => setAutoPlay((v) => !v)}
-                className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                className={`flex items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-semibold transition ${
                   autoPlay
-                    ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-300"
-                    : "border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white"
+                    ? "border-emerald-400/50 bg-[#0E1A16] text-emerald-300"
+                    : "border-[#2F3331] bg-[#0E100F] text-[#CBD5E1] hover:text-[#F4F4F0]"
                 }`}
               >
-                {autoPlay ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                {autoPlay ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                 <span>{autoPlay ? "Auto 10s" : "Auto-Play"}</span>
               </button>
               <button
@@ -192,7 +192,7 @@ export const PresenterOverlay: React.FC<PresenterOverlayProps> = ({
                   onSelectStep(0);
                 }}
                 title="Restart Pitch"
-                className="rounded-lg border border-white/10 bg-white/[0.04] p-1 text-zinc-400 hover:text-white"
+                className="rounded-full border border-[#2F3331] bg-[#0E100F] p-1.5 text-[#CBD5E1] hover:text-[#F4F4F0]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
@@ -202,7 +202,7 @@ export const PresenterOverlay: React.FC<PresenterOverlayProps> = ({
                   onClose();
                 }}
                 title="Exit Presenter Mode"
-                className="rounded-lg border border-white/10 bg-white/[0.04] p-1 text-zinc-400 hover:text-rose-300"
+                className="rounded-full border border-[#2F3331] bg-[#0E100F] p-1.5 text-[#CBD5E1] hover:border-rose-400/50 hover:text-rose-300"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -210,12 +210,12 @@ export const PresenterOverlay: React.FC<PresenterOverlayProps> = ({
           </div>
 
           <div className="mb-3">
-            <h4 className="font-display text-sm font-bold text-white">{step.title}</h4>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-300">{step.talkingPoint}</p>
+            <h4 className="font-display text-sm font-bold text-[#F4F4F0]">{step.title}</h4>
+            <p className="mt-1 text-[13px] leading-relaxed text-[#CBD5E1]">{step.talkingPoint}</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               {steps.map((s, idx) => (
                 <button
                   key={s.id}
@@ -223,8 +223,8 @@ export const PresenterOverlay: React.FC<PresenterOverlayProps> = ({
                   title={s.title}
                   className={`h-2 rounded-full transition-all ${
                     idx === stepIndex
-                      ? "w-7 bg-gradient-to-r from-indigo-400 to-emerald-400"
-                      : "w-2.5 bg-zinc-700 hover:bg-zinc-500"
+                      ? "w-7 bg-emerald-400"
+                      : "w-2.5 bg-[#2F3331] hover:bg-slate-500"
                   }`}
                 />
               ))}
@@ -234,7 +234,7 @@ export const PresenterOverlay: React.FC<PresenterOverlayProps> = ({
               <button
                 disabled={stepIndex === 0}
                 onClick={() => onSelectStep(Math.max(0, stepIndex - 1))}
-                className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-200 disabled:opacity-40 hover:border-indigo-400/40"
+                className="flex items-center gap-1 rounded-full border border-[#2F3331] bg-[#0E100F] px-3.5 py-1.5 text-[12px] font-medium text-[#CBD5E1] transition hover:border-[#4B5563] hover:text-[#F4F4F0] disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" /> Prev
               </button>
@@ -242,7 +242,7 @@ export const PresenterOverlay: React.FC<PresenterOverlayProps> = ({
                 onClick={() =>
                   onSelectStep(stepIndex >= steps.length - 1 ? 0 : stepIndex + 1)
                 }
-                className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-500 to-emerald-500 px-3 py-1 text-xs font-bold text-zinc-950 hover:brightness-110 transition"
+                className="flex items-center gap-1 rounded-full bg-[#F4F4F0] px-4 py-1.5 text-[12px] font-bold text-[#0B0C0B] transition hover:bg-emerald-400"
               >
                 <span>{stepIndex >= steps.length - 1 ? "Loop to Start" : "Next Step"}</span>
                 <ChevronRight className="h-3.5 w-3.5" />

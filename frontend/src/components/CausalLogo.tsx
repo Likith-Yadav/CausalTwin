@@ -2,94 +2,72 @@ import React from "react";
 
 interface CausalLogoProps {
   compact?: boolean;
+  iconOnly?: boolean;
   onClick?: () => void;
 }
 
-export const CausalLogo: React.FC<CausalLogoProps> = ({ compact = false, onClick }) => {
+export const CausalLogo: React.FC<CausalLogoProps> = ({
+  compact = false,
+  iconOnly = false,
+  onClick,
+}) => {
   const Inner = (
     <div className="group flex items-center gap-2.5 select-none">
-      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center">
-        <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-indigo-500/30 via-violet-500/20 to-emerald-400/30 blur-md transition-opacity duration-300 group-hover:opacity-100 opacity-75" />
-        <svg viewBox="0 0 40 40" className="relative h-9 w-9 overflow-visible">
-          <defs>
-            <linearGradient id="ctMarkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#818cf8" />
-              <stop offset="50%" stopColor="#a855f7" />
-              <stop offset="100%" stopColor="#10b981" />
-            </linearGradient>
-          </defs>
-
-          {/* Outer segmented telemetry orbit */}
-          <circle
-            cx="20"
-            cy="20"
-            r="17.5"
-            fill="rgba(9, 11, 19, 0.92)"
-            stroke="url(#ctMarkGrad)"
-            strokeWidth="1.4"
-            strokeDasharray="24 6 8 6"
-          />
-
-          {/* Severed spurious shortcut (coral dashed) */}
+      <div
+        className={`flex shrink-0 items-center justify-center border border-[#2F3331] bg-[#161918] shadow-md transition group-hover:border-[#4B5563] ${
+          iconOnly ? "h-11 w-11 rounded-full" : "h-9 w-9 rounded-full"
+        }`}
+      >
+        <svg viewBox="0 0 32 32" className={iconOnly ? "h-6 w-6" : "h-5 w-5"}>
+          {/* Cut spurious trap shortcut (Rose dashed) */}
           <path
-            d="M 11 27 C 16 27, 17 20, 29 20"
+            d="M 7 22 C 13 22, 14 16, 25 16"
             fill="none"
-            stroke="#f43f5e"
-            strokeOpacity="0.55"
-            strokeWidth="1.4"
+            stroke="#fb7185"
+            strokeOpacity="0.65"
+            strokeWidth="1.6"
             strokeDasharray="2.5 2.5"
           />
-          {/* Cut mark on trap branch */}
-          <path d="M 15.5 22 L 18.5 25 M 18.5 22 L 15.5 25" stroke="#fbbf24" strokeWidth="1.5" strokeLinecap="round" />
-
-          {/* Active causal lever path */}
+          {/* Cut X (Amber) */}
           <path
-            d="M 11 13 C 17 13, 19 20, 29 20"
-            fill="none"
-            stroke="url(#ctMarkGrad)"
-            strokeWidth="2.3"
+            d="M 12.2 18.2 L 15 21 M 15 18.2 L 12.2 21"
+            stroke="#fbbf24"
+            strokeWidth="1.6"
             strokeLinecap="round"
           />
-
-          {/* Root lever & Trap node */}
-          <circle cx="11" cy="13" r="3.1" fill="#818cf8" stroke="#06070B" strokeWidth="1.2" />
-          <circle cx="11" cy="27" r="2.6" fill="#f43f5e" stroke="#06070B" strokeWidth="1.1" />
-
-          {/* Target outcome node with emerald aura */}
-          <circle cx="29" cy="20" r="4.8" fill="#10b981" fillOpacity="0.22" />
-          <circle cx="29" cy="20" r="3.2" fill="#10b981" stroke="#06070B" strokeWidth="1.2" />
-
-          {/* Animated causal photon */}
-          <circle r="1.7" fill="#e0e7ff">
-            <animateMotion
-              dur="2.4s"
-              repeatCount="indefinite"
-              path="M 11 13 C 17 13, 19 20, 29 20"
-            />
-          </circle>
+          {/* Verified causal mechanism path (Indigo -> Emerald) */}
+          <path
+            d="M 7 10 C 13 10, 15 16, 25 16"
+            fill="none"
+            stroke="#818cf8"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          <circle cx="7" cy="10" r="2.8" fill="#818cf8" stroke="#0E100F" strokeWidth="1" />
+          <circle cx="7" cy="22" r="2.5" fill="#fb7185" stroke="#0E100F" strokeWidth="1" />
+          <circle cx="25" cy="16" r="3" fill="#34d399" stroke="#0E100F" strokeWidth="1" />
         </svg>
       </div>
 
-      <div className="flex flex-col text-left leading-none">
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-display text-[17px] font-extrabold tracking-tight text-white">
-            Causal
-            <span className="bg-gradient-to-r from-indigo-400 via-violet-300 to-emerald-400 bg-clip-text text-transparent">
-              Twin
+      {!iconOnly && (
+        <div className="flex flex-col text-left leading-none">
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-display text-base font-bold tracking-tight text-[#F4F4F0]">
+              Causal<span className="text-emerald-400">Twin</span>
             </span>
-          </span>
+            {!compact && (
+              <span className="rounded border border-[#2F3331] bg-[#0E100F] px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-indigo-300">
+                DO·SCM
+              </span>
+            )}
+          </div>
           {!compact && (
-            <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-widest text-indigo-300 ring-1 ring-indigo-400/30">
-              DO·SCM
+            <span className="mt-0.5 text-[11px] tracking-wide text-[#94A3B8]">
+              Structural Digital Twin
             </span>
           )}
         </div>
-        {!compact && (
-          <span className="mt-0.5 font-mono text-[9.5px] tracking-wider text-zinc-400">
-            CAUSAL GRAPH SURGERY
-          </span>
-        )}
-      </div>
+      )}
     </div>
   );
 
@@ -97,8 +75,8 @@ export const CausalLogo: React.FC<CausalLogoProps> = ({ compact = false, onClick
     return (
       <button
         onClick={onClick}
-        className="flex items-center rounded-xl py-0.5 pr-1 text-left transition hover:opacity-95 focus:outline-none"
-        title="Return to CausalTwin Home (/)"
+        className="flex items-center rounded-lg text-left transition hover:opacity-95 focus:outline-none"
+        title="CausalTwin Home (/)"
       >
         {Inner}
       </button>
