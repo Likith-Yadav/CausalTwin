@@ -1,0 +1,113 @@
+{
+  "seeds": [
+    7,
+    13,
+    21,
+    33,
+    42,
+    77,
+    99,
+    123
+  ],
+  "scenarios": {
+    "cnc_turbine": {
+      "name": "CNC Industrial Turbine Twin",
+      "with_tiers": {
+        "precision_mean": 0.967,
+        "precision_std": 0.06,
+        "recall_mean": 0.865,
+        "recall_std": 0.083,
+        "f1_mean": 0.911,
+        "f1_std": 0.063,
+        "shd_mean": 2.0,
+        "shd_std": 1.41
+      },
+      "without_tiers": {
+        "precision_mean": 0.814,
+        "precision_std": 0.142,
+        "recall_mean": 0.656,
+        "recall_std": 0.097,
+        "f1_mean": 0.726,
+        "f1_std": 0.115,
+        "shd_mean": 6.0,
+        "shd_std": 2.65
+      },
+      "oracle_validation": {
+        "scenario_id": "cnc_turbine",
+        "cases_tested": 10,
+        "cases_succeeded": 10,
+        "success_rate_pct": 100.0,
+        "oracle_mean_baseline_prob": 0.9763,
+        "oracle_mean_post_prob": 0.0773,
+        "oracle_mean_trap_delta_pts": 0.0,
+        "summary": "Validated in true simulator equations: recommended fixes prevented failure in 10 of 10 failing incidents (mean true risk 97.6% \u2192 7.7%, trap intervention change 0.0 pts)."
+      }
+    },
+    "ev_battery": {
+      "name": "EV Battery Thermal Twin",
+      "with_tiers": {
+        "precision_mean": 0.871,
+        "precision_std": 0.053,
+        "recall_mean": 0.75,
+        "recall_std": 0.0,
+        "f1_mean": 0.805,
+        "f1_std": 0.024,
+        "shd_mean": 4.38,
+        "shd_std": 0.7
+      },
+      "without_tiers": {
+        "precision_mean": 0.68,
+        "precision_std": 0.075,
+        "recall_mean": 0.479,
+        "recall_std": 0.055,
+        "f1_mean": 0.561,
+        "f1_std": 0.058,
+        "shd_mean": 9.0,
+        "shd_std": 1.22
+      },
+      "oracle_validation": {
+        "scenario_id": "ev_battery",
+        "cases_tested": 10,
+        "cases_succeeded": 9,
+        "success_rate_pct": 90.0,
+        "oracle_mean_baseline_prob": 0.7404,
+        "oracle_mean_post_prob": 0.1087,
+        "oracle_mean_trap_delta_pts": 0.0,
+        "summary": "Validated in true simulator equations: recommended fixes prevented failure in 9 of 10 failing incidents (mean true risk 74.0% \u2192 10.9%, trap intervention change 0.0 pts)."
+      }
+    },
+    "cloud_k8s": {
+      "name": "Cloud Kubernetes Cascade Twin",
+      "with_tiers": {
+        "precision_mean": 0.814,
+        "precision_std": 0.083,
+        "recall_mean": 0.714,
+        "recall_std": 0.036,
+        "f1_mean": 0.759,
+        "f1_std": 0.045,
+        "shd_mean": 6.38,
+        "shd_std": 1.32
+      },
+      "without_tiers": {
+        "precision_mean": 0.774,
+        "precision_std": 0.115,
+        "recall_mean": 0.634,
+        "recall_std": 0.09,
+        "f1_mean": 0.696,
+        "f1_std": 0.098,
+        "shd_mean": 7.75,
+        "shd_std": 2.59
+      },
+      "oracle_validation": {
+        "scenario_id": "cloud_k8s",
+        "cases_tested": 10,
+        "cases_succeeded": 0,
+        "success_rate_pct": 0.0,
+        "oracle_mean_baseline_prob": 0.8177,
+        "oracle_mean_post_prob": 0.5111,
+        "oracle_mean_trap_delta_pts": 0.0,
+        "summary": "Validated in true simulator equations: recommended fixes prevented failure in 0 of 10 failing incidents (mean true risk 81.8% \u2192 51.1%, trap intervention change 0.0 pts)."
+      }
+    }
+  }
+}
