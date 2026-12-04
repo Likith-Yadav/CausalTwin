@@ -114,6 +114,7 @@ def test_fastapi_endpoints_and_custom_csv_upload():
 
     r = client.get("/api/health")
     assert r.status_code == 200
+    assert client.head("/api/health").status_code == 200
 
     r_bench = client.get("/api/benchmarks")
     assert r_bench.status_code == 200

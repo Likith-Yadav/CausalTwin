@@ -54,6 +54,7 @@ class LoadPresetRequest(BaseModel):
 
 
 @app.get("/api/health")
+@app.head("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "engine": "CausalTwin-v1"}
 
