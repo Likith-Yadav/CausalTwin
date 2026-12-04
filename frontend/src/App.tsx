@@ -387,6 +387,8 @@ export function App() {
               ...prev,
               incident_state: st.state,
               overview: { ...prev.overview, current_failure_prob: st.failure_prob },
+              ...(st.root_cause_attribution ? { root_cause_attribution: st.root_cause_attribution } : {}),
+              ...(st.sensitivity_curves ? { sensitivity_curves: st.sensitivity_curves } : {}),
             }
           : prev
       );

@@ -5,9 +5,12 @@ import numpy as np
 
 from app.engine.scm import StructuralCausalModel
 from app.models import (
+    BaselineVsCausalItem,
     CausalEdge,
+    DoseResponsePoint,
     InterventionResponse,
     NodeInterventionDelta,
+    RootCauseAttribution,
     TrajectoryPoint,
 )
 
@@ -169,3 +172,101 @@ def simulate_do_intervention(
         trajectory=trajectory,
         narrative=narrative,
     )
+
+
+def compute_incident_attribution(
+    scm: StructuralCausalModel,
+    observed_state: dict[str, float],
+    healthy_state: dict[str, float],
+    baseline_vs_causal: list[BaselineVsCausalItem],
+) -> list[RootCauseAttribution]:
+    """
+    Decompose *why* failure probability is elevated at the incident snapshot by
+    counterfactually restoring each upstream driver/event/trap to its healthy median.
+    Non-causal traps yield 0.0 pts blame under Pearl do-calculus graph surgery.
+    """
+    base_prob = scm.predict_target_prob(observed_state)
+    bvc_map = {b.feature: b for b in baseline_vs_causal}
+    t_idx = scm.idx_map[scm.target_node]
+
+    candidates: list[tuple[str, float, bool, float]] = []
+    for col in scm.cols:
+        if col == scm.target_node:
+            continue
+        meta = scm.node_meta[col]
+        bvc = bvc_map.get(col)
+        is_trap = meta.kind == "symptom" or bool(bvc and bvc.trap_warning)
+        has_parents = len(list(scm.dag.predecessors(scm.idx_map[col]))) > 0
+        is_upstream = meta.actionable or meta.kind in ("exogenous", "event") or not has_parents
+        if not is_upstream and not is_trap:
+            continue
+
+        target_val = float(healthy_state.get(col, meta.healthy_value))
+        if col in observed_state and col in scm.node_meta:
+            _, post_prob, _, _ = scm.counterfactual_state(
+                observed_state, {col: target_val}, compute_ci=False
+            )
+            drop_pts = max(0.0, (base_prob - post_prob) * 100.0)
+        else:
+            drop_pts = 0.0
+
+        c_idx = scm.idx_map[col]
+        if is_trap or not nx.has_path(scm.dag, c_idx, t_idx):
+            drop_pts = 0.0
+
+        naive_r = round(float(bvc.naive_corr), 2) if bvc else 0.0
+        candidates.append((col, round(drop_pts, 1), is_trap, naive_r))
+
+    total_blame = sum(c[1] for c in candidates if not c[2])
+    out: list[RootCauseAttribution] = []
+    for col, blame_pts, is_trap, naive_r in candidates:
+        meta = scm.node_meta[col]
+        share = round((blame_pts / total_blame) * 100.0, 1) if (total_blame > 1e-6 and not is_trap) else 0.0
+        out.append(
+            RootCauseAttribution(
+                node_id=col,
+                label=meta.label,
+                unit=meta.unit,
+                kind=meta.kind,
+                observed_value=round(float(observed_state.get(col, meta.current_value)), 2),
+                healthy_value=round(float(healthy_state.get(col, meta.healthy_value)), 2),
+                blame_pts=blame_pts,
+                share_pct=share,
+                naive_corr=naive_r,
+                is_trap=is_trap,
+            )
+        )
+
+    out.sort(key=lambda item: (item.is_trap, -item.blame_pts, -abs(item.naive_corr)))
+    return out
+
+
+def compute_dose_response_curves(
+    scm: StructuralCausalModel,
+    observed_state: dict[str, float],
+    n_points: int = 15,
+) -> dict[str, list[DoseResponsePoint]]:
+    """
+    Sweep each actionable node across [min_val, max_val] using do(X = x) surgery so
+    the UI can contrast flat correlation trap curves against steep causal levers.
+    """
+    base_prob = scm.predict_target_prob(observed_state)
+    curves: dict[str, list[DoseResponsePoint]] = {}
+    for col, meta in scm.node_meta.items():
+        if col == scm.target_node or not meta.actionable:
+            continue
+        if meta.max_val <= meta.min_val:
+            continue
+        pts: list[DoseResponsePoint] = []
+        for x_val in np.linspace(meta.min_val, meta.max_val, n_points):
+            xv = float(x_val)
+            _, post_prob, _, _ = scm.counterfactual_state(observed_state, {col: xv}, compute_ci=False)
+            pts.append(
+                DoseResponsePoint(
+                    x_val=round(xv, 2),
+                    risk_pct=round(post_prob * 100.0, 1),
+                    delta_pts=round((post_prob - base_prob) * 100.0, 1),
+                )
+            )
+        curves[col] = pts
+    return curves

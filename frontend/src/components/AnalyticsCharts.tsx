@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { SEMANTIC } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 import type { FullAnalysisResponse } from "../types/causal";
 
 interface AnalyticsChartsProps {
@@ -20,13 +21,22 @@ interface AnalyticsChartsProps {
   compact?: boolean;
 }
 
-const TOOLTIP_STYLE: React.CSSProperties = {
-  backgroundColor: "#131514",
-  border: "1px solid #353937",
-  borderRadius: "8px",
-  fontSize: "12px",
-  color: "#F4F4F0",
-};
+const getTooltipStyle = (isLight: boolean): React.CSSProperties =>
+  isLight
+    ? {
+        backgroundColor: "#FFFFFF",
+        border: "1px solid #CBD5E1",
+        borderRadius: "8px",
+        fontSize: "12px",
+        color: "#0F172A",
+      }
+    : {
+        backgroundColor: "#131514",
+        border: "1px solid #353937",
+        borderRadius: "8px",
+        fontSize: "12px",
+        color: "#F4F4F0",
+      };
 
 const renderCountLabel = (props: any) => {
   const { cx, cy, midAngle, innerRadius, outerRadius, value } = props;
@@ -52,6 +62,7 @@ const renderCountLabel = (props: any) => {
 };
 
 export const EdgeDiscoveryPieChart: React.FC<{ analysis: FullAnalysisResponse }> = ({ analysis }) => {
+  const { isLight } = useTheme();
   const data = useMemo(() => {
     const direct = analysis.causal_edges.filter((e) => e.is_direct_to_target).length;
     const indirectCausal = analysis.causal_edges.length - direct;
@@ -104,19 +115,19 @@ export const EdgeDiscoveryPieChart: React.FC<{ analysis: FullAnalysisResponse }>
               labelLine={false}
               label={renderCountLabel}
               isAnimationActive={false}
-              stroke="#0E100F"
+              stroke={isLight ? "#FFFFFF" : "#0E100F"}
               strokeWidth={2}
             >
               {data.map((entry) => (
                 <Cell key={entry.name} fill={entry.color} />
               ))}
             </Pie>
-            <Tooltip contentStyle={TOOLTIP_STYLE} />
+            <Tooltip contentStyle={getTooltipStyle(isLight)} />
             <Legend
               verticalAlign="bottom"
               height={42}
               iconType="circle"
-              wrapperStyle={{ fontSize: "12px", color: "#CBD5E1" }}
+              wrapperStyle={{ fontSize: "12px", color: isLight ? "#334155" : "#CBD5E1" }}
             />
           </PieChart>
         </ResponsiveContainer>
@@ -260,6 +271,7 @@ export const CausalVsMLBarChart: React.FC<{ analysis: FullAnalysisResponse }> = 
 };
 
 export const MechanismR2Chart: React.FC<{ analysis: FullAnalysisResponse }> = ({ analysis }) => {
+  const { isLight } = useTheme();
   const eqData = useMemo(
     () =>
       analysis.structural_equations.map((eq) => ({
@@ -308,18 +320,18 @@ export const MechanismR2Chart: React.FC<{ analysis: FullAnalysisResponse }> = ({
         <div className="h-[240px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={eqData} margin={{ top: 8, right: 12, left: -10, bottom: 14 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#262928" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={isLight ? "#E2E8F0" : "#262928"} vertical={false} />
               <XAxis
                 dataKey="node"
-                tick={{ fill: "#CBD5E1", fontSize: 11 }}
+                tick={{ fill: isLight ? "#334155" : "#CBD5E1", fontSize: 11 }}
                 interval={0}
                 angle={-14}
                 textAnchor="end"
                 height={50}
               />
-              <YAxis domain={[0, 100]} unit="%" tick={{ fill: "#94A3B8", fontSize: 11 }} />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
-              <Legend wrapperStyle={{ fontSize: "12px", color: "#CBD5E1" }} />
+              <YAxis domain={[0, 100]} unit="%" tick={{ fill: isLight ? "#64748B" : "#94A3B8", fontSize: 11 }} />
+              <Tooltip contentStyle={getTooltipStyle(isLight)} />
+              <Legend wrapperStyle={{ fontSize: "12px", color: isLight ? "#334155" : "#CBD5E1" }} />
               <Bar dataKey="linearR2" name="Linear Ridge R² %" fill={SEMANTIC.neutral.mutedBar} radius={[8, 8, 8, 8]} isAnimationActive={false} />
               <Bar dataKey="nonlinearR2" name="SCM Mechanism R² %" fill={SEMANTIC.cause.solid} radius={[8, 8, 8, 8]} isAnimationActive={false} />
             </BarChart>
@@ -349,15 +361,15 @@ export const MechanismR2Chart: React.FC<{ analysis: FullAnalysisResponse }> = ({
                 labelLine={false}
                 label={renderCountLabel}
                 isAnimationActive={false}
-                stroke="#0E100F"
+                stroke={isLight ? "#FFFFFF" : "#0E100F"}
                 strokeWidth={2}
               >
                 {nodeKindData.map((d) => (
                   <Cell key={d.name} fill={d.color} />
                 ))}
               </Pie>
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
-              <Legend verticalAlign="bottom" height={40} iconType="circle" wrapperStyle={{ fontSize: "12px", color: "#CBD5E1" }} />
+              <Tooltip contentStyle={getTooltipStyle(isLight)} />
+              <Legend verticalAlign="bottom" height={40} iconType="circle" wrapperStyle={{ fontSize: "12px", color: isLight ? "#334155" : "#CBD5E1" }} />
             </PieChart>
           </ResponsiveContainer>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-10">

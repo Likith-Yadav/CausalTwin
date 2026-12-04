@@ -124,6 +124,15 @@ def test_fastapi_endpoints_and_custom_csv_upload():
     assert r_load.status_code == 200
     data = r_load.json()
     assert data["overview"]["dataset_id"] == "cnc_turbine"
+    attrs = {a["node_id"]: a for a in data["root_cause_attribution"]}
+    assert attrs["Power_Draw"]["blame_pts"] == 0.0 and attrs["Power_Draw"]["is_trap"] is True
+    assert any(not a["is_trap"] and a["blame_pts"] > 5.0 for a in data["root_cause_attribution"])
+    curves = data["sensitivity_curves"]
+    assert "Spindle_Load" in curves and "Power_Draw" in curves
+    p_risks = [pt["risk_pct"] for pt in curves["Power_Draw"]]
+    s_risks = [pt["risk_pct"] for pt in curves["Spindle_Load"]]
+    assert (max(p_risks) - min(p_risks)) < 1.0
+    assert (max(s_risks) - min(s_risks)) > 20.0
 
     r_sim = client.post(
         "/api/simulate",

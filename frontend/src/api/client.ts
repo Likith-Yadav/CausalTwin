@@ -2,10 +2,12 @@ import type {
   AnalysisOptions,
   BenchmarkResponse,
   CustomDatasetInspectResponse,
+  DoseResponsePoint,
   FullAnalysisResponse,
   InterventionResponse,
   PresetItem,
   RecommendationResponse,
+  RootCauseAttribution,
   StreamTickResponse,
 } from "../types/causal";
 
@@ -68,6 +70,8 @@ export async function fetchStateAtStep(
   timestamp: string;
   state: Record<string, number>;
   failure_prob: number;
+  root_cause_attribution?: RootCauseAttribution[];
+  sensitivity_curves?: Record<string, DoseResponsePoint[]>;
 }> {
   return apiJson(`/api/datasets/${encodeURIComponent(dataset_id)}/state/${step_index}`);
 }

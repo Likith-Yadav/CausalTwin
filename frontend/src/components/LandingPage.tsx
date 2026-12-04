@@ -19,6 +19,7 @@ import { SEMANTIC } from "../theme/colors";
 import type { ActiveTab } from "./HeaderBar";
 import { CausalVsMLBarChart, EdgeDiscoveryPieChart } from "./AnalyticsCharts";
 import { CausalLogo } from "./CausalLogo";
+import { ThemeToggle } from "../theme/ThemeContext";
 import type {
   BenchmarkResponse,
   FullAnalysisResponse,
@@ -118,6 +119,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <Presentation className="h-3.5 w-3.5 text-emerald-400" />
               <span>Presenter Mode</span>
             </button>
+            <ThemeToggle />
           </div>
         </div>
       </header>

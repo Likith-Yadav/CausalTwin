@@ -85,6 +85,25 @@ class BaselineVsCausalItem(BaseModel):
     trap_warning: Optional[str] = None
 
 
+class RootCauseAttribution(BaseModel):
+    node_id: str
+    label: str
+    unit: str = ""
+    kind: str
+    observed_value: float
+    healthy_value: float
+    blame_pts: float
+    share_pct: float
+    naive_corr: float = 0.0
+    is_trap: bool = False
+
+
+class DoseResponsePoint(BaseModel):
+    x_val: float
+    risk_pct: float
+    delta_pts: float
+
+
 class PipelineStepTrace(BaseModel):
     step_number: int
     id: str
@@ -149,6 +168,8 @@ class FullAnalysisResponse(BaseModel):
     events: list[EventRecord]
     incident_state: dict[str, float]
     healthy_state: dict[str, float]
+    root_cause_attribution: list[RootCauseAttribution] = Field(default_factory=list)
+    sensitivity_curves: dict[str, list[DoseResponsePoint]] = Field(default_factory=dict)
 
 
 class ScenarioConfigRequest(BaseModel):

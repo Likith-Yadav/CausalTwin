@@ -16,7 +16,11 @@ from app.data.scenarios import get_scenario
 from app.engine.optimizer import recommend_minimal_interventions
 from app.engine.oracle import oracle_simulate_do
 from app.engine.pipeline import advance_stream_tick, get_session, run_full_pipeline
-from app.engine.simulator import simulate_do_intervention
+from app.engine.simulator import (
+    compute_dose_response_curves,
+    compute_incident_attribution,
+    simulate_do_intervention,
+)
 from app.models import (
     AnalysisOptions,
     CustomDatasetInspectResponse,
@@ -162,12 +166,25 @@ def get_state_at_step(dataset_id: str, step_index: int) -> dict[str, Any]:
         state_vals = {c: float(row[c]) for c in session.scm.cols}
         prob = session.scm.predict_target_prob(state_vals)
         state_vals[session.bundle.target_node] = round(prob, 4)
+        attribution = compute_incident_attribution(
+            scm=session.scm,
+            observed_state=state_vals,
+            healthy_state=session.analysis.healthy_state,
+            baseline_vs_causal=session.analysis.baseline_vs_causal,
+        )
+        curves = compute_dose_response_curves(
+            scm=session.scm,
+            observed_state=state_vals,
+            n_points=15,
+        )
         return {
             "dataset_id": dataset_id,
             "step_index": idx,
             "timestamp": str(row["timestamp"]),
             "state": state_vals,
             "failure_prob": round(prob, 4),
+            "root_cause_attribution": [a.model_dump() for a in attribution],
+            "sensitivity_curves": {k: [p.model_dump() for p in v] for k, v in curves.items()},
         }
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

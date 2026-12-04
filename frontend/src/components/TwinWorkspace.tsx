@@ -28,6 +28,7 @@ import type {
 import { CausalGraphCanvas, type GraphMode, type RenderView } from "./CausalGraphCanvas";
 import { buildPresenterSteps } from "./PresenterOverlay";
 import { TwinSidebar, type SidebarTab } from "./TwinSidebar";
+import { useTheme } from "../theme/ThemeContext";
 
 interface TwinWorkspaceProps {
   analysis: FullAnalysisResponse;
@@ -282,6 +283,7 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
   const selectedNode = analysis.nodes.find((n) => n.id === selectedNodeId) || null;
   const selectedEdgeKey = selectedEdge ? `${selectedEdge.source}->${selectedEdge.target}` : null;
 
+  const { isLight } = useTheme();
   const hasActiveIntervention = Object.keys(interventions).length > 0;
   const basePct = (simResult?.baseline_failure_prob ?? analysis.overview.current_failure_prob) * 100;
   const postPct = (simResult?.post_failure_prob ?? analysis.overview.current_failure_prob) * 100;
@@ -604,17 +606,27 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
                   <div className="h-[88px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={simResult.trajectory} margin={{ top: 4, right: 14, left: -24, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#262928" vertical={false} />
-                        <XAxis dataKey="label" tick={{ fill: "#94A3B8", fontSize: 10 }} interval={5} />
-                        <YAxis domain={[0, 100]} tick={{ fill: "#94A3B8", fontSize: 10 }} unit="%" />
+                        <CartesianGrid strokeDasharray="3 3" stroke={isLight ? "#E2E8F0" : "#262928"} vertical={false} />
+                        <XAxis dataKey="label" tick={{ fill: isLight ? "#64748B" : "#94A3B8", fontSize: 10 }} interval={5} />
+                        <YAxis domain={[0, 100]} tick={{ fill: isLight ? "#64748B" : "#94A3B8", fontSize: 10 }} unit="%" />
                         <Tooltip
-                          contentStyle={{
-                            backgroundColor: "#131514",
-                            border: "1px solid #353937",
-                            borderRadius: "6px",
-                            fontSize: "12px",
-                            color: "#F4F4F0",
-                          }}
+                          contentStyle={
+                            isLight
+                              ? {
+                                  backgroundColor: "#FFFFFF",
+                                  border: "1px solid #CBD5E1",
+                                  borderRadius: "6px",
+                                  fontSize: "12px",
+                                  color: "#0F172A",
+                                }
+                              : {
+                                  backgroundColor: "#131514",
+                                  border: "1px solid #353937",
+                                  borderRadius: "6px",
+                                  fontSize: "12px",
+                                  color: "#F4F4F0",
+                                }
+                          }
                         />
                         <Area
                           isAnimationActive={false}

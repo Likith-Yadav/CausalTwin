@@ -141,6 +141,25 @@ export interface DatasetOverview {
   oracle_verification?: OracleVerification | null;
 }
 
+export interface RootCauseAttribution {
+  node_id: string;
+  label: string;
+  unit: string;
+  kind: string;
+  observed_value: number;
+  healthy_value: number;
+  blame_pts: number;
+  share_pct: number;
+  naive_corr: number;
+  is_trap: boolean;
+}
+
+export interface DoseResponsePoint {
+  x_val: number;
+  risk_pct: number;
+  delta_pts: number;
+}
+
 export interface FullAnalysisResponse {
   overview: DatasetOverview;
   nodes: NodeMetadata[];
@@ -154,6 +173,8 @@ export interface FullAnalysisResponse {
   events: EventRecord[];
   incident_state: Record<string, number>;
   healthy_state: Record<string, number>;
+  root_cause_attribution?: RootCauseAttribution[];
+  sensitivity_curves?: Record<string, DoseResponsePoint[]>;
 }
 
 export interface NodeInterventionDelta {

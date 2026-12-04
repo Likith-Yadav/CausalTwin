@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Box, Compass, Eye, Layers, Pause, Play, RotateCcw } from "lucide-react";
 import { SEMANTIC } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 import type {
   CausalEdge,
   CorrelationEdge,
@@ -214,6 +215,7 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
   const [showHudTags, setShowHudTags] = useState<boolean>(true);
   const [camPreset, setCamPreset] = useState<"stage" | "angle" | "top" | "side">("stage");
   const [webglError, setWebglError] = useState<string | null>(null);
+  const { isLight } = useTheme();
 
   const autoOrbitRef = useRef(autoOrbit);
   autoOrbitRef.current = autoOrbit;
@@ -404,13 +406,13 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
     const height = container.clientHeight || 500;
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x0b0c0b, 0);
+    renderer.setClearColor(isLight ? 0xf4f6f9 : 0x0b0c0b, 0);
 
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0b0c0b, 0.01);
+    scene.fog = new THREE.FogExp2(isLight ? 0xf4f6f9 : 0x0b0c0b, 0.009);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 160);
     camera.position.set(0.4, 3.8, 22.8);
@@ -445,11 +447,11 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
     const textures: THREE.Texture[] = [];
 
     // Main Horizon Spatial Coordinate Floor Grid + Polar Target Rings
-    const floorGrid = new THREE.GridHelper(34, 34, 0x2c3230, 0x151817);
+    const floorGrid = new THREE.GridHelper(34, 34, isLight ? 0xcbd5e1 : 0x2c3230, isLight ? 0xe2e8f0 : 0x151817);
     floorGrid.position.set(0, FLOOR_Y, 0.2);
     scene.add(floorGrid);
 
-    const polarGrid = new THREE.PolarGridHelper(11.8, 12, 4, 64, 0x2a312e, 0x1a1e1c);
+    const polarGrid = new THREE.PolarGridHelper(11.8, 12, 4, 64, isLight ? 0xcbd5e1 : 0x2a312e, isLight ? 0xe2e8f0 : 0x1a1e1c);
     polarGrid.position.set(0, FLOOR_Y + 0.01, 0.2);
     scene.add(polarGrid);
 
@@ -507,9 +509,9 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       map: starTex,
       size: 0.25,
       transparent: true,
-      opacity: 0.45,
+      opacity: isLight ? 0.14 : 0.45,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: isLight ? THREE.NormalBlending : THREE.AdditiveBlending,
     });
     geometries.push(pGeo);
     materials.push(pMat);
@@ -1023,6 +1025,7 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
     emergingSet,
     interventions,
     explodeDepth,
+    isLight,
   ]);
 
   // Trigger resize smoothly when entering/exiting fullscreen
@@ -1138,8 +1141,9 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
     <div
       className="relative h-full min-h-[380px] w-full overflow-hidden"
       style={{
-        background:
-          "radial-gradient(circle at 50% 40%, rgba(28, 36, 56, 0.44) 0%, rgba(14, 18, 17, 0.9) 48%, #0B0C0B 85%)",
+        background: isLight
+          ? "radial-gradient(circle at 50% 40%, rgba(224, 231, 255, 0.55) 0%, rgba(241, 245, 249, 0.96) 52%, #F4F6F9 85%)"
+          : "radial-gradient(circle at 50% 40%, rgba(28, 36, 56, 0.44) 0%, rgba(14, 18, 17, 0.9) 48%, #0B0C0B 85%)",
       }}
     >
       <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
@@ -1180,7 +1184,7 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
               style={{ visibility: "hidden" }}
               className={`pointer-events-auto absolute left-0 top-0 min-w-[126px] max-w-[162px] rounded-md border px-2.5 py-1 text-left shadow-xl backdrop-blur-md transition-opacity duration-300 ${
                 th.borderClass
-              } ${isSelected ? "ring-2 ring-white/55" : "hover:border-white/40"}`}
+              } ${isSelected ? (isLight ? "ring-2 ring-indigo-500" : "ring-2 ring-white/55") : "hover:border-indigo-400/60"}`}
             >
               <div className="flex items-center justify-between gap-1.5">
                 <span

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Download,
   Lock,
   Scissors,
   ShieldAlert,
@@ -12,6 +13,17 @@ import {
   Unlock,
   Wand2,
 } from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { useTheme } from "../theme/ThemeContext";
 import type {
   CausalEdge,
   FullAnalysisResponse,
@@ -86,6 +98,7 @@ export const TwinSidebar: React.FC<TwinSidebarProps> = ({
   onApplyPlan,
   onHighlightPrunedPair,
 }) => {
+  const { isLight } = useTheme();
   const eq = selectedNode
     ? analysis.structural_equations.find((s) => s.node === selectedNode.id)
     : null;
@@ -282,6 +295,90 @@ export const TwinSidebar: React.FC<TwinSidebarProps> = ({
                             Correlation Trap: dragging this slider severs incoming links and proves risk stays unchanged.
                           </p>
                         )}
+
+                        {(() => {
+                          const curve = analysis.sensitivity_curves?.[selectedNode.id] || [];
+                          if (curve.length < 2) return null;
+                          const risks = curve.map((pt) => pt.risk_pct);
+                          const span = Math.max(...risks) - Math.min(...risks);
+                          const isFlat = span < 1.5;
+                          const nearestX = curve.reduce(
+                            (best, pt) => (Math.abs(pt.x_val - curVal) < Math.abs(best.x_val - curVal) ? pt : best),
+                            curve[0]
+                          ).x_val;
+                          const strokeCol = isFlat ? "#fb7185" : selectedNode.kind === "telemetry" ? "#818cf8" : "#34d399";
+                          return (
+                            <div className="mt-3 rounded-lg border border-[#262928] bg-[#0B0C0B]/85 p-2.5">
+                              <div className="mb-1 flex items-center justify-between gap-1 text-[11px]">
+                                <span className="font-semibold text-[#CBD5E1]">
+                                  do(X) Dose-Response
+                                </span>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 font-mono font-bold ${
+                                    isFlat
+                                      ? "bg-rose-500/20 text-rose-300"
+                                      : "bg-emerald-500/20 text-emerald-300"
+                                  }`}
+                                >
+                                  {isFlat ? "0.0pt Flat Trap" : `${span.toFixed(1)}pt Span`}
+                                </span>
+                              </div>
+                              <div className="h-[74px] w-full">
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <AreaChart data={curve} margin={{ top: 4, right: 6, left: -26, bottom: 0 }}>
+                                    <CartesianGrid
+                                      strokeDasharray="3 3"
+                                      stroke={isLight ? "#E2E8F0" : "#222524"}
+                                      vertical={false}
+                                    />
+                                    <XAxis
+                                      dataKey="x_val"
+                                      tick={{ fill: isLight ? "#64748B" : "#94A3B8", fontSize: 9 }}
+                                      tickFormatter={(v: number) =>
+                                        Math.abs(selectedNode.max_val - selectedNode.min_val) >= 15
+                                          ? String(Math.round(v))
+                                          : Number(v).toFixed(1)
+                                      }
+                                      interval="preserveStartEnd"
+                                    />
+                                    <YAxis
+                                      domain={[0, 100]}
+                                      tick={{ fill: isLight ? "#64748B" : "#94A3B8", fontSize: 9 }}
+                                      unit="%"
+                                    />
+                                    <Tooltip
+                                      formatter={(v: any) => [`${v}% Risk`, "do(X) Risk"]}
+                                      labelFormatter={(lx) => `${selectedNode.label}: ${lx} ${selectedNode.unit}`}
+                                      contentStyle={{
+                                        backgroundColor: isLight ? "#FFFFFF" : "#131514",
+                                        border: `1px solid ${isLight ? "#CBD5E1" : "#353937"}`,
+                                        borderRadius: "6px",
+                                        fontSize: "11px",
+                                        color: isLight ? "#0F172A" : "#F4F4F0",
+                                      }}
+                                    />
+                                    <ReferenceLine
+                                      x={nearestX}
+                                      stroke={isLight ? "#0F172A" : "#F4F4F0"}
+                                      strokeDasharray="3 2"
+                                      strokeWidth={1.5}
+                                    />
+                                    <Area
+                                      isAnimationActive={false}
+                                      type="monotone"
+                                      dataKey="risk_pct"
+                                      stroke={strokeCol}
+                                      strokeDasharray={isFlat ? "5 4" : undefined}
+                                      fill={strokeCol}
+                                      fillOpacity={isFlat ? 0.08 : 0.22}
+                                      strokeWidth={2}
+                                    />
+                                  </AreaChart>
+                                </ResponsiveContainer>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })()
@@ -408,6 +505,68 @@ export const TwinSidebar: React.FC<TwinSidebarProps> = ({
             ) : (
               /* Causal Graph Default Overview */
               <div className="space-y-3.5">
+                {analysis.root_cause_attribution && analysis.root_cause_attribution.length > 0 && (
+                  <div className="arch-well rounded-xl p-3">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-indigo-300">
+                        Why Risk Hit {(analysis.overview.current_failure_prob * 100).toFixed(1)}% (Blame)
+                      </span>
+                      <span className="font-mono text-[11px] text-[#94A3B8]">
+                        Counterfactual Attribution
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {analysis.root_cause_attribution.slice(0, 5).map((item) => {
+                        const isPos = !item.is_trap && item.blame_pts > 0.5;
+                        const barW = item.is_trap
+                          ? 0
+                          : Math.min(100, Math.max(4, item.share_pct));
+                        return (
+                          <button
+                            key={item.node_id}
+                            type="button"
+                            onClick={() => onSelectNode(item.node_id)}
+                            className="w-full rounded-lg border border-[#262928] bg-[#131514] px-2.5 py-1.5 text-left transition hover:border-indigo-400/60"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="truncate font-medium text-[#F4F4F0]">
+                                {item.label}
+                              </span>
+                              <span
+                                className={`shrink-0 font-mono text-[11px] font-bold ${
+                                  item.is_trap
+                                    ? "text-rose-300"
+                                    : isPos
+                                    ? "text-emerald-300"
+                                    : "text-[#94A3B8]"
+                                }`}
+                              >
+                                {item.is_trap
+                                  ? `0.0pt blame (r=${item.naive_corr.toFixed(2)})`
+                                  : isPos
+                                  ? `${item.blame_pts.toFixed(1)}pt (${item.share_pct.toFixed(0)}%)`
+                                  : "0.0pt"}
+                              </span>
+                            </div>
+                            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#222624]">
+                              <div
+                                className={`h-full rounded-full ${
+                                  item.is_trap
+                                    ? "bg-rose-400/40"
+                                    : item.kind === "event"
+                                    ? "bg-amber-400"
+                                    : "bg-emerald-400"
+                                }`}
+                                style={{ width: `${barW}%` }}
+                              />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="arch-well rounded-md p-3">
                   <div className="text-xs font-bold text-indigo-300">
                     Verified Causal DAG ({analysis.causal_edges.length} edges)
@@ -589,6 +748,51 @@ export const TwinSidebar: React.FC<TwinSidebarProps> = ({
                       </div>
                     );
                   })()}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const attrLines = (analysis.root_cause_attribution || [])
+                        .map((a) => `- **${a.label}**: ${a.blame_pts.toFixed(1)} pts blame (${a.share_pct.toFixed(0)}%, raw r=${a.naive_corr.toFixed(2)}, trap=${a.is_trap})`)
+                        .join("\n");
+                      const trapLines = recResult.ineffective_traps
+                        .map((t) => `- **DO NOT ADJUST ${t.label}**: r=${t.naive_corr.toFixed(2)}, predicted ΔRisk = ${t.predicted_risk_change_pts.toFixed(1)} pts`)
+                        .join("\n");
+                      const changeLines = recResult.primary_plan.changes
+                        .map((c) => `- **${c.label}**: ${c.current_value.toFixed(2)} → ${c.recommended_value.toFixed(2)} ${c.unit} (${c.pct_change >= 0 ? "+" : ""}${c.pct_change.toFixed(1)}%)`)
+                        .join("\n");
+                      const md = [
+                        `# CausalTwin Incident Remediation Brief`,
+                        `- **System:** ${analysis.overview.name} (\`${analysis.overview.dataset_id}\`)`,
+                        `- **Snapshot Index:** t=${recResult.baseline_index}`,
+                        `- **Baseline Risk:** ${(recResult.baseline_failure_prob * 100).toFixed(1)}% → **Target:** ${(recResult.primary_plan.post_failure_prob * 100).toFixed(1)}%`,
+                        ``,
+                        `## Root-Cause Blame Attribution`,
+                        attrLines || "- See causal graph nodes",
+                        ``,
+                        `## Verified Minimal Intervention`,
+                        recResult.headline,
+                        changeLines,
+                        ``,
+                        `## Ignored Correlation Traps (0.0 pt Leverage)`,
+                        trapLines || "- None detected",
+                        ``,
+                        `## True Simulator Oracle Verification`,
+                        recResult.oracle_verification?.summary || "Real-world observational / custom CSV run — verify physically on downstream sensors.",
+                      ].join("\n");
+                      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `${analysis.overview.dataset_id}_incident_sop.md`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-full border border-[#2F3331] bg-[#0E100F] py-1.5 text-xs font-semibold text-[#F4F4F0] transition hover:border-indigo-400"
+                  >
+                    <Download className="h-3.5 w-3.5 text-indigo-400" />
+                    Export Incident SOP (.md)
+                  </button>
                 </div>
 
                 {recResult.pareto_alternatives.slice(0, 2).map((alt) => (

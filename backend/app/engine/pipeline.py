@@ -14,6 +14,7 @@ from app.engine.baseline_ml import compute_naive_baseline
 from app.engine.causal_discovery import discover_causal_graph
 from app.engine.oracle import evaluate_oracle_fix_rate
 from app.engine.scm import StructuralCausalModel
+from app.engine.simulator import compute_dose_response_curves, compute_incident_attribution
 from app.models import (
     AnalysisOptions,
     BaselineVsCausalItem,
@@ -357,6 +358,18 @@ def run_full_pipeline(
         oracle_verification=oracle_eval,
     )
 
+    root_cause_attribution = compute_incident_attribution(
+        scm=scm,
+        observed_state=incident_state,
+        healthy_state=healthy_state,
+        baseline_vs_causal=baseline_vs_causal,
+    )
+    sensitivity_curves = compute_dose_response_curves(
+        scm=scm,
+        observed_state=incident_state,
+        n_points=15,
+    )
+
     analysis = FullAnalysisResponse(
         overview=overview,
         nodes=[bundle.node_meta[c] for c in disc["cols"] if c in bundle.node_meta],
@@ -370,6 +383,8 @@ def run_full_pipeline(
         events=bundle.events,
         incident_state=incident_state,
         healthy_state=healthy_state,
+        root_cause_attribution=root_cause_attribution,
+        sensitivity_curves=sensitivity_curves,
     )
 
     state = TwinSessionState(

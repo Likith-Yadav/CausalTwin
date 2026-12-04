@@ -19,6 +19,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { SEMANTIC } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 import type {
   CausalEdge,
   CorrelationEdge,
@@ -235,6 +236,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
   postRiskPct,
   onApplyMinimalFix,
 }) => {
+  const { isLight } = useTheme();
   const defaultPositions = useMemo(
     () => computeLayeredLayout(nodes, causalEdges, targetNode),
     [nodes, causalEdges, targetNode]
@@ -476,7 +478,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
       if (isTargetFixed) {
         return {
           border: SEMANTIC.mitigator.border,
-          fill: "#0B291E",
+          fill: isLight ? "#ECFDF5" : "#0B291E",
           dot: SEMANTIC.mitigator.hex,
           role: "VERIFIED FIX",
           dashed: false,
@@ -484,7 +486,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
       }
       return {
         border: SEMANTIC.trap.border,
-        fill: SEMANTIC.trap.fill,
+        fill: isLight ? "#FFF1F2" : SEMANTIC.trap.fill,
         dot: SEMANTIC.trap.hex,
         role: "TARGET",
         dashed: false,
@@ -493,7 +495,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
     if (isIntervened) {
       return {
         border: SEMANTIC.cause.border,
-        fill: "#1E2144",
+        fill: isLight ? "#EEF2FF" : "#1E2144",
         dot: SEMANTIC.cause.hex,
         role: "INTERVENTION",
         dashed: false,
@@ -502,7 +504,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
     if (n.kind === "event") {
       return {
         border: SEMANTIC.event.border,
-        fill: SEMANTIC.event.fill,
+        fill: isLight ? "#FFFBEB" : SEMANTIC.event.fill,
         dot: SEMANTIC.event.hex,
         role: "EVENT",
         dashed: false,
@@ -511,7 +513,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
     if (n.kind === "symptom") {
       return {
         border: SEMANTIC.trap.border,
-        fill: SEMANTIC.trap.fill,
+        fill: isLight ? "#FFF1F2" : SEMANTIC.trap.fill,
         dot: SEMANTIC.trap.hex,
         role: "TRAP",
         dashed: true,
@@ -520,7 +522,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
     if (inWave) {
       return {
         border: SEMANTIC.mitigator.border,
-        fill: SEMANTIC.mitigator.fill,
+        fill: isLight ? "#ECFDF5" : SEMANTIC.mitigator.fill,
         dot: SEMANTIC.mitigator.hex,
         role: n.actionable ? "CONTROL" : "MITIGATED",
         dashed: false,
@@ -529,15 +531,21 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
     if (n.kind === "exogenous") {
       return {
         border: SEMANTIC.neutral.border,
-        fill: SEMANTIC.neutral.fill,
+        fill: isLight ? "#F8FAFC" : SEMANTIC.neutral.fill,
         dot: SEMANTIC.neutral.hex,
         role: "EXTERNAL",
         dashed: false,
       };
     }
     return {
-      border: n.actionable ? SEMANTIC.cause.border : "#475569",
-      fill: n.actionable ? SEMANTIC.cause.fill : "#15181C",
+      border: n.actionable ? SEMANTIC.cause.border : isLight ? "#94A3B8" : "#475569",
+      fill: isLight
+        ? n.actionable
+          ? "#EEF2FF"
+          : "#FFFFFF"
+        : n.actionable
+        ? SEMANTIC.cause.fill
+        : "#15181C",
       dot: n.actionable ? SEMANTIC.cause.hex : SEMANTIC.neutral.hex,
       role: n.actionable ? "CAUSE LEVER" : "STATE",
       dashed: false,
@@ -839,7 +847,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
                   height="24"
                   patternUnits="userSpaceOnUse"
                 >
-                  <circle cx="1.5" cy="1.5" r="0.9" fill="rgba(255,255,255,0.08)" />
+                  <circle cx="1.5" cy="1.5" r="0.9" fill={isLight ? "rgba(15,23,42,0.14)" : "rgba(255,255,255,0.08)"} />
                 </pattern>
                 <marker id="arrCause" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
                   <path d="M 0 1.2 L 10 5 L 0 8.8 z" fill={SEMANTIC.cause.hex} />
@@ -937,7 +945,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
                             width="60"
                             height="22"
                             rx="5"
-                            fill="#131514"
+                            fill={isLight ? "#FFFFFF" : "#131514"}
                             stroke={strokeCol}
                             strokeWidth="1.2"
                           />
@@ -947,7 +955,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
                             fontSize="10.5"
                             fontFamily="JetBrains Mono"
                             fontWeight={600}
-                            fill="#F4F4F0"
+                            fill={isLight ? "#0F172A" : "#F4F4F0"}
                           >
                             {ce.is_spurious ? `✕ r=${ce.corr.toFixed(2)}` : `r=${ce.corr.toFixed(2)}`}
                           </text>
@@ -1092,7 +1100,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
                             width="54"
                             height="22"
                             rx="5"
-                            fill={isSevered ? "#241A0B" : "#131514"}
+                            fill={isSevered ? (isLight ? "#FEF3C7" : "#241A0B") : isLight ? "#FFFFFF" : "#131514"}
                             stroke={stroke}
                             strokeWidth="1.2"
                           />
@@ -1102,7 +1110,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
                             fontSize="10.5"
                             fontFamily="JetBrains Mono"
                             fontWeight={600}
-                            fill={isSevered ? "#FDE68A" : "#F4F4F0"}
+                            fill={isSevered ? (isLight ? "#B45309" : "#FDE68A") : isLight ? "#0F172A" : "#F4F4F0"}
                           >
                             {isSevered ? "✂ CUT" : `β ${edge.weight >= 0 ? "+" : ""}${edge.weight.toFixed(2)}`}
                           </text>
@@ -1200,7 +1208,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
                     </text>
 
                     {node.id in interventions && (
-                      <text x={NODE_W / 2 - 10} y={-17} textAnchor="end" fontSize="10.5" fontFamily="JetBrains Mono" fill="#C7D2FE">
+                      <text x={NODE_W / 2 - 10} y={-17} textAnchor="end" fontSize="10.5" fontFamily="JetBrains Mono" fill={isLight ? "#4338CA" : "#C7D2FE"}>
                         ✂ DO(X)
                       </text>
                     )}
@@ -1211,7 +1219,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
                       y={3}
                       fontSize="13"
                       fontWeight={600}
-                      fill="#F4F4F0"
+                      fill={isLight ? "#0F172A" : "#F4F4F0"}
                       fontFamily="Inter, sans-serif"
                     >
                       {node.label.length > 20 ? node.label.slice(0, 19) + "…" : node.label}
@@ -1224,7 +1232,7 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
                       fontSize="12.5"
                       fontWeight={isTargetPayoff ? 700 : 500}
                       fontFamily="JetBrains Mono"
-                      fill={isTargetPayoff ? "#6EE7B7" : "#CBD5E1"}
+                      fill={isTargetPayoff ? (isLight ? "#047857" : "#6EE7B7") : isLight ? "#334155" : "#CBD5E1"}
                     >
                       {formattedVal}
                     </text>

@@ -11,6 +11,7 @@ import {
   Upload,
 } from "lucide-react";
 import type { DatasetOverview, PresetItem } from "../types/causal";
+import { ThemeToggle } from "../theme/ThemeContext";
 
 export type ActiveTab = "twin" | "analytics" | "studio" | "whitebox";
 
@@ -185,6 +186,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             />
             <span>{presenterActive ? "Presenting" : "Presenter Mode"}</span>
           </button>
+
+          <ThemeToggle compact />
 
           {/* Circular Tools Overflow Menu */}
           <div className="relative" ref={menuRef}>
