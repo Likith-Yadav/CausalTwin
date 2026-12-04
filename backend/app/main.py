@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 from pathlib import Path
 from typing import Any
@@ -28,11 +29,15 @@ from app.models import (
     StreamTickResponse,
 )
 
-app = FastAPI(
-    title="CausalTwin AI Engine",
-    description="Glass-Box Causal Digital Twin for Root-Cause Discovery, Do-Calculus Simulation & Minimal Intervention",
-    version="1.0.0",
-)
+_fastapi_kwargs: dict[str, Any] = {
+    "title": "CausalTwin AI Engine",
+    "description": "Glass-Box Causal Digital Twin for Root-Cause Discovery, Do-Calculus Simulation & Minimal Intervention",
+    "version": "1.0.0",
+}
+if "telemetry" in inspect.signature(FastAPI.__init__).parameters:
+    _fastapi_kwargs["telemetry"] = {"tracing": False, "metrics": False, "logs": False}
+
+app = FastAPI(**_fastapi_kwargs)
 
 app.add_middleware(
     CORSMiddleware,
