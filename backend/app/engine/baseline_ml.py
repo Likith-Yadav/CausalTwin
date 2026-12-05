@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -10,7 +10,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
-from app.models import CorrelationEdge
+from app.models import BaselineVsCausalItem, CorrelationEdge, NaiveMLKnockout
 
 
 def compute_naive_baseline(
@@ -144,3 +144,105 @@ def compute_naive_baseline(
         "corr_pvals": corr_pvals,
         "corr_edges": corr_edges,
     }
+
+
+def compute_naive_ml_knockout(
+    df: pd.DataFrame,
+    target_col: str,
+    scm: Any,
+    observed_state: dict[str, float],
+    baseline_vs_causal: list[BaselineVsCausalItem],
+    baseline_prob: float,
+    target_risk: float = 0.15,
+    oracle_eval_fn: Callable[[dict[str, float], dict[str, float]], tuple[float, float]] | None = None,
+) -> NaiveMLKnockout | None:
+    """
+    Simulate what a standard correlational ML / SHAP counterfactual recommender suggests
+    (intervening on the highest-correlating actionable symptom/trap), then test that
+    naive advice under true do-calculus graph surgery and ground-truth physics oracle.
+    """
+    if target_col not in df.columns or len(np.unique(df[target_col].astype(int).values)) < 2:
+        return None
+
+    trap_candidates = [
+        b
+        for b in baseline_vs_causal
+        if b.feature in observed_state
+        and b.feature in scm.node_meta
+        and scm.node_meta[b.feature].actionable
+        and (
+            scm.node_meta[b.feature].kind == "symptom"
+            or b.trap_warning is not None
+            or (abs(b.naive_corr) >= 0.20 and abs(b.causal_ate) < 0.03)
+        )
+    ]
+    if not trap_candidates:
+        return None
+
+    trap_candidates.sort(
+        key=lambda b: (
+            0 if scm.node_meta[b.feature].kind == "symptom" else 1,
+            -abs(b.naive_corr),
+            -b.ml_importance,
+        )
+    )
+    chosen = trap_candidates[0]
+    col = chosen.feature
+    meta = scm.node_meta[col]
+    if meta.max_val <= meta.min_val:
+        return None
+
+    x_tr = df[[col]].astype(float).values
+    y_tr = df[target_col].astype(int).values
+    sc = StandardScaler().fit(x_tr)
+    lr = LogisticRegression(max_iter=300, class_weight="balanced", random_state=42).fit(sc.transform(x_tr), y_tr)
+
+    cur_v = float(observed_state[col])
+    grid = np.linspace(meta.min_val, meta.max_val, 35)
+    grid_probs = lr.predict_proba(sc.transform(grid.reshape(-1, 1)))[:, 1]
+
+    # Pick minimal-effort move on naive classifier that clears target_risk (else lowest naive prob)
+    feasible_idx = [
+        i for i, p in enumerate(grid_probs)
+        if p <= max(target_risk, 0.18) and abs(float(grid[i]) - cur_v) >= 0.05 * max(1.0, abs(cur_v))
+    ]
+    if feasible_idx:
+        best_i = min(feasible_idx, key=lambda i: abs(float(grid[i]) - cur_v))
+    else:
+        best_i = int(np.argmin(grid_probs))
+
+    naive_val = float(grid[best_i])
+    naive_pred = float(np.clip(grid_probs[best_i], 0.01, 0.99))
+
+    # Ground truth evaluation: apply Naive ML's recommended value in Pearl do-calculus + Oracle
+    _, actual_causal_prob, _, _ = scm.counterfactual_state(observed_state, {col: naive_val}, compute_ci=False)
+    oracle_post: float | None = None
+    if oracle_eval_fn is not None:
+        _, o_post = oracle_eval_fn(observed_state, {col: naive_val})
+        oracle_post = round(float(o_post), 4)
+
+    pct_change = ((naive_val - cur_v) / max(1e-6, abs(cur_v))) * 100.0
+    oracle_str = (
+        f" and True Simulator confirms {oracle_post * 100:.1f}% failure!"
+        if oracle_post is not None
+        else " — actual causal failure risk barely moves."
+    )
+    summary = (
+        f"Naive correlational ML (r={chosen.naive_corr:+.2f}) prescribes moving {meta.label} by "
+        f"{pct_change:+.1f}% ({cur_v:.1f} → {naive_val:.1f} {meta.unit}), claiming {naive_pred * 100:.1f}% risk. "
+        f"Under Pearl do(X) surgery, risk remains {actual_causal_prob * 100:.1f}%{oracle_str}"
+    ).strip()
+
+    return NaiveMLKnockout(
+        node_id=col,
+        label=meta.label,
+        unit=meta.unit,
+        current_value=round(cur_v, 3),
+        naive_recommended_value=round(naive_val, 3),
+        pct_change=round(pct_change, 1),
+        naive_corr=round(float(chosen.naive_corr), 2),
+        naive_predicted_prob=round(naive_pred, 4),
+        actual_causal_prob=round(float(actual_causal_prob), 4),
+        oracle_post_prob=oracle_post,
+        summary=summary,
+    )

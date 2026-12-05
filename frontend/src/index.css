@@ -111,6 +111,7 @@ html[data-theme="light"] .bg-\[\#0B0C0B\]\/95 {
 }
 
 html[data-theme="light"] .bg-\[\#0E100F\],
+html[data-theme="light"] .bg-\[\#0E100F\]\/90,
 html[data-theme="light"] .bg-\[\#0E100F\]\/95 {
   background-color: #f8fafc !important;
 }
@@ -119,6 +120,7 @@ html[data-theme="light"] .bg-\[\#111314\]\/90,
 html[data-theme="light"] .bg-\[\#121413\],
 html[data-theme="light"] .bg-\[\#121413\]\/95,
 html[data-theme="light"] .bg-\[\#131514\],
+html[data-theme="light"] .bg-\[\#131514\]\/85,
 html[data-theme="light"] .bg-\[\#131514\]\/95,
 html[data-theme="light"] .bg-\[\#151817\],
 html[data-theme="light"] .bg-\[\#161918\],
@@ -154,6 +156,7 @@ html[data-theme="light"] .bg-\[\#0E1A16\] {
 html[data-theme="light"] .bg-\[\#1B1215\],
 html[data-theme="light"] .bg-\[\#1B1215\]\/50,
 html[data-theme="light"] .bg-\[\#1B1215\]\/60,
+html[data-theme="light"] .bg-\[\#1B1215\]\/70,
 html[data-theme="light"] .bg-\[\#1A1014\]\/95,
 html[data-theme="light"] .bg-\[\#1D0E13\]\/95 {
   background-color: #fff1f2 !important;

@@ -104,6 +104,38 @@ class DoseResponsePoint(BaseModel):
     delta_pts: float
 
 
+class StructuralDriftNode(BaseModel):
+    node_id: str
+    label: str
+    unit: str = ""
+    actual: float
+    expected: float
+    residual_std: float
+    z_score: float
+    status: Literal["nominal", "elevated", "drift"]
+
+
+class StructuralHealthSummary(BaseModel):
+    overall_status: Literal["nominal", "elevated", "drift"]
+    max_z_score: float
+    summary: str
+    nodes: list[StructuralDriftNode] = Field(default_factory=list)
+
+
+class NaiveMLKnockout(BaseModel):
+    node_id: str
+    label: str
+    unit: str = ""
+    current_value: float
+    naive_recommended_value: float
+    pct_change: float
+    naive_corr: float
+    naive_predicted_prob: float
+    actual_causal_prob: float
+    oracle_post_prob: Optional[float] = None
+    summary: str
+
+
 class PipelineStepTrace(BaseModel):
     step_number: int
     id: str
@@ -170,6 +202,7 @@ class FullAnalysisResponse(BaseModel):
     healthy_state: dict[str, float]
     root_cause_attribution: list[RootCauseAttribution] = Field(default_factory=list)
     sensitivity_curves: dict[str, list[DoseResponsePoint]] = Field(default_factory=dict)
+    structural_health: Optional[StructuralHealthSummary] = None
 
 
 class ScenarioConfigRequest(BaseModel):
@@ -292,6 +325,7 @@ class RecommendationResponse(BaseModel):
     ineffective_traps: list[TrapComparison]
     optimization_trace: list[str]
     oracle_verification: Optional[dict[str, Any]] = None
+    naive_ml_knockout: Optional[NaiveMLKnockout] = None
 
 
 class CustomDatasetInspectResponse(BaseModel):
@@ -329,3 +363,4 @@ class StreamTickResponse(BaseModel):
     weakened_edge_keys: list[str]
     latest_failure_prob: float
     alert_message: Optional[str] = None
+    structural_health: Optional[StructuralHealthSummary] = None

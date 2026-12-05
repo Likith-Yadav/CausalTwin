@@ -11,7 +11,7 @@ from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import r2_score
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
-from app.models import NodeMetadata, StructuralEquation
+from app.models import NodeMetadata, StructuralDriftNode, StructuralEquation, StructuralHealthSummary
 
 
 @dataclass
@@ -382,3 +382,51 @@ class StructuralCausalModel:
 
         ate = float(np.mean(diffs)) if diffs else 0.0
         return round(ate, 4), round(abs(ate) * 100.0, 2)
+
+    def compute_structural_drift(self, state: dict[str, float]) -> StructuralHealthSummary:
+        """Audit live observations against learned structural equations X_v = f(Pa(v)) via residual z-scores."""
+        drift_nodes: list[StructuralDriftNode] = []
+        for node in self.topo_order:
+            if node == self.target_node or node not in state:
+                continue
+            mech = self.mechanisms.get(node)
+            if not mech or not mech.parents:
+                continue
+            actual = float(state[node])
+            expected = float(self.predict_mechanism(node, state))
+            meta = self.node_meta[node]
+            denom = max(1e-3, mech.residual_std, 0.04 * max(1e-3, meta.baseline_std))
+            z = float(abs(actual - expected) / denom)
+            status = "drift" if z >= 3.0 else "elevated" if z >= 2.0 else "nominal"
+            drift_nodes.append(
+                StructuralDriftNode(
+                    node_id=node,
+                    label=meta.label,
+                    unit=meta.unit,
+                    actual=round(actual, 2),
+                    expected=round(expected, 2),
+                    residual_std=round(denom, 3),
+                    z_score=round(z, 2),
+                    status=status,
+                )
+            )
+
+        drift_nodes.sort(key=lambda d: -d.z_score)
+        top = drift_nodes[:5]
+        max_z = top[0].z_score if top else 0.0
+        overall = "drift" if max_z >= 3.0 else "elevated" if max_z >= 2.0 else "nominal"
+        if overall == "nominal":
+            summary = f"All {len(drift_nodes)} structural mechanisms match learned physics (max |z| = {max_z:.2f}σ)."
+        else:
+            lead = top[0]
+            summary = (
+                f"Residual spike (+{lead.z_score:.1f}σ) on {lead.label}: observed {lead.actual:.1f} vs "
+                f"expected {lead.expected:.1f} {lead.unit}."
+            ).strip()
+
+        return StructuralHealthSummary(
+            overall_status=overall,
+            max_z_score=round(max_z, 2),
+            summary=summary,
+            nodes=top,
+        )

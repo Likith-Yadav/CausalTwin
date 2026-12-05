@@ -540,6 +540,8 @@ export const TwinWorkspace: React.FC<TwinWorkspaceProps> = ({
               riskPct={basePct}
               postRiskPct={postPct}
               onApplyMinimalFix={handleFindOptimalFix}
+              rootCauseAttribution={analysis.root_cause_attribution}
+              structuralHealth={analysis.structural_health}
             />
           </div>
         </div>

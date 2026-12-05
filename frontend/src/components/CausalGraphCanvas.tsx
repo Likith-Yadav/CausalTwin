@@ -26,6 +26,8 @@ import type {
   NodeInterventionDelta,
   NodeMetadata,
   PrunedEdgeLog,
+  RootCauseAttribution,
+  StructuralHealthSummary,
 } from "../types/causal";
 import { CausalGraph3D } from "./CausalGraph3D";
 
@@ -59,6 +61,8 @@ interface CausalGraphCanvasProps {
   riskPct?: number;
   postRiskPct?: number;
   onApplyMinimalFix?: () => void;
+  rootCauseAttribution?: RootCauseAttribution[];
+  structuralHealth?: StructuralHealthSummary | null;
 }
 
 interface Pos {
@@ -235,6 +239,8 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
   riskPct,
   postRiskPct,
   onApplyMinimalFix,
+  rootCauseAttribution = [],
+  structuralHealth = null,
 }) => {
   const { isLight } = useTheme();
   const defaultPositions = useMemo(
@@ -824,6 +830,8 @@ export const CausalGraphCanvas: React.FC<CausalGraphCanvasProps> = ({
             emergingEdgeKeys={emergingEdgeKeys}
             pruneAnimStep={pruneAnimStep}
             isFullscreen={isFullscreen}
+            rootCauseAttribution={rootCauseAttribution}
+            structuralHealth={structuralHealth}
           />
         ) : (
           <div className="relative h-full min-h-[300px] w-full overflow-hidden bg-[#0B0C0B]">

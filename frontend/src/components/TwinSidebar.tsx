@@ -9,6 +9,7 @@ import {
   Scissors,
   ShieldAlert,
   Sliders,
+  Swords,
   Target,
   Unlock,
   Wand2,
@@ -567,6 +568,37 @@ export const TwinSidebar: React.FC<TwinSidebarProps> = ({
                   </div>
                 )}
 
+                {analysis.structural_health && (
+                  <div
+                    className={`rounded-xl border p-3 ${
+                      analysis.structural_health.overall_status === "nominal"
+                        ? "border-[#262928] bg-[#131514]/85"
+                        : "border-amber-500/45 bg-[#1A160D]/70"
+                    }`}
+                  >
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-indigo-300">
+                        <ShieldAlert className="h-3.5 w-3.5 text-emerald-400" />
+                        SCM Physics Drift Radar
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${
+                          analysis.structural_health.overall_status === "nominal"
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-amber-500/20 text-amber-300"
+                        }`}
+                      >
+                        {analysis.structural_health.overall_status === "nominal"
+                          ? `Nominal (${analysis.structural_health.max_z_score.toFixed(1)}σ)`
+                          : `Drift +${analysis.structural_health.max_z_score.toFixed(1)}σ`}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-snug text-[#CBD5E1]">
+                      {analysis.structural_health.summary}
+                    </p>
+                  </div>
+                )}
+
                 <div className="arch-well rounded-md p-3">
                   <div className="text-xs font-bold text-indigo-300">
                     Verified Causal DAG ({analysis.causal_edges.length} edges)
@@ -794,6 +826,63 @@ export const TwinSidebar: React.FC<TwinSidebarProps> = ({
                     Export Incident SOP (.md)
                   </button>
                 </div>
+
+                {recResult.naive_ml_knockout && (() => {
+                  const ko = recResult.naive_ml_knockout;
+                  const koTrueRisk = (ko.oracle_post_prob ?? ko.actual_causal_prob) * 100;
+                  const ctTrueRisk =
+                    (recResult.oracle_verification?.single_case_post_prob ??
+                      recResult.primary_plan.post_failure_prob) * 100;
+                  return (
+                    <div className="rounded-2xl border border-rose-500/45 bg-[#1B1215]/70 p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-rose-300">
+                          <Swords className="h-3.5 w-3.5" />
+                          Naive ML vs. CausalTwin Knockout
+                        </span>
+                        <span className="rounded-full bg-rose-500/20 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-200">
+                          Red-Team
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="rounded-lg border border-rose-500/35 bg-[#0E100F]/90 p-2">
+                          <div className="text-[11px] font-semibold text-rose-300">
+                            Naive ML ({ko.label})
+                          </div>
+                          <div className="mt-1 font-mono text-[11px] text-[#CBD5E1]">
+                            Claims: <strong>{(ko.naive_predicted_prob * 100).toFixed(1)}%</strong>
+                          </div>
+                          <div className="font-mono text-[11px] font-bold text-rose-400">
+                            True Physics: {koTrueRisk.toFixed(1)}% ✕
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border border-emerald-500/35 bg-[#0E100F]/90 p-2">
+                          <div className="text-[11px] font-semibold text-emerald-300">
+                            CausalTwin do(X)
+                          </div>
+                          <div className="mt-1 font-mono text-[11px] text-[#CBD5E1]">
+                            Claims: <strong>{(recResult.primary_plan.post_failure_prob * 100).toFixed(1)}%</strong>
+                          </div>
+                          <div className="font-mono text-[11px] font-bold text-emerald-400">
+                            True Physics: {ctTrueRisk.toFixed(1)}% ✓
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] leading-snug text-[#CBD5E1]">{ko.summary}</p>
+
+                      <button
+                        type="button"
+                        onClick={() => onUpdateIntervention(ko.node_id, ko.naive_recommended_value)}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-full border border-rose-400/50 bg-rose-500/15 py-1.5 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
+                      >
+                        Test Naive Fix on Graph ({ko.label} → {ko.naive_recommended_value.toFixed(1)})
+                      </button>
+                    </div>
+                  );
+                })()}
 
                 {recResult.pareto_alternatives.slice(0, 2).map((alt) => (
                   <div key={alt.plan_name} className="arch-well space-y-1.5 rounded-md p-3">

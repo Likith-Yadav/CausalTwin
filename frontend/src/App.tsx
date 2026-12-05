@@ -99,6 +99,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<AnalysisHistoryEntry[]>([]);
   const loadSeqRef = useRef<number>(0);
+  const lastShockAtRef = useRef<number>(0);
 
   const markTourSeen = () => {
     try {
@@ -211,6 +212,7 @@ export function App() {
   useEffect(() => {
     if (!isStreaming || !analysis || analysis.overview.kind !== "simulation") return;
     const timer = window.setInterval(async () => {
+      if (Date.now() - lastShockAtRef.current < 6500) return;
       try {
         const tick = await advanceStreamTick(analysis.overview.dataset_id, false);
         setEmergingKeys(tick.emerging_edge_keys);
@@ -221,6 +223,7 @@ export function App() {
                 causal_edges: tick.updated_edges,
                 telemetry_sample: [...prev.telemetry_sample.slice(-205), ...tick.new_points],
                 events: [...prev.events, ...tick.new_events],
+                structural_health: tick.structural_health ?? prev.structural_health,
                 overview: {
                   ...prev.overview,
                   rows: prev.overview.rows + tick.new_points.length,
@@ -349,6 +352,7 @@ export function App() {
 
   const handleTriggerShock = async () => {
     if (!analysis) return;
+    lastShockAtRef.current = Date.now();
     try {
       const tick = await advanceStreamTick(analysis.overview.dataset_id, true);
       setEmergingKeys(tick.emerging_edge_keys);
@@ -362,6 +366,7 @@ export function App() {
               causal_edges: tick.updated_edges,
               telemetry_sample: [...prev.telemetry_sample.slice(-205), ...tick.new_points],
               events: [...prev.events, ...tick.new_events],
+              structural_health: tick.structural_health ?? prev.structural_health,
               overview: {
                 ...prev.overview,
                 rows: prev.overview.rows + tick.new_points.length,
@@ -389,6 +394,7 @@ export function App() {
               overview: { ...prev.overview, current_failure_prob: st.failure_prob },
               ...(st.root_cause_attribution ? { root_cause_attribution: st.root_cause_attribution } : {}),
               ...(st.sensitivity_curves ? { sensitivity_curves: st.sensitivity_curves } : {}),
+              ...(st.structural_health ? { structural_health: st.structural_health } : {}),
             }
           : prev
       );

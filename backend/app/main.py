@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.data.loader import build_custom_bundle, inspect_uploaded_file, load_real_ai4i2020
 from app.data.scenarios import get_scenario
+from app.engine.baseline_ml import compute_naive_ml_knockout
 from app.engine.optimizer import recommend_minimal_interventions
 from app.engine.oracle import oracle_simulate_do
 from app.engine.pipeline import advance_stream_tick, get_session, run_full_pipeline
@@ -185,6 +186,7 @@ def get_state_at_step(dataset_id: str, step_index: int) -> dict[str, Any]:
             "failure_prob": round(prob, 4),
             "root_cause_attribution": [a.model_dump() for a in attribution],
             "sensitivity_curves": {k: [p.model_dump() for p in v] for k, v in curves.items()},
+            "structural_health": session.scm.compute_structural_drift(state_vals).model_dump(),
         }
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -265,7 +267,8 @@ def recommend_interventions(req: RecommendationRequest) -> RecommendationRespons
             custom_bounds=req.custom_bounds,
         )
         sc_id = (session.bundle.scenario_config or {}).get("scenario_id")
-        if sc_id in {"cnc_turbine", "cloud_k8s", "ev_battery"}:
+        has_oracle = sc_id in {"cnc_turbine", "cloud_k8s", "ev_battery"}
+        if has_oracle:
             plan_iv = {c.node_id: c.recommended_value for c in rec.primary_plan.changes}
             o_base, o_post = oracle_simulate_do(sc_id, obs_state, plan_iv)
             batch_ov = session.analysis.overview.oracle_verification or {}
@@ -275,6 +278,16 @@ def recommend_interventions(req: RecommendationRequest) -> RecommendationRespons
                 "single_case_post_prob": o_post,
                 "single_case_drop_pts": round((o_base - o_post) * 100.0, 1),
             }
+        rec.naive_ml_knockout = compute_naive_ml_knockout(
+            df=df,
+            target_col=session.bundle.target_node,
+            scm=session.scm,
+            observed_state=obs_state,
+            baseline_vs_causal=session.analysis.baseline_vs_causal,
+            baseline_prob=rec.baseline_failure_prob,
+            target_risk=req.target_risk,
+            oracle_eval_fn=(lambda o, iv: oracle_simulate_do(sc_id, o, iv)) if has_oracle else None,
+        )
         return rec
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

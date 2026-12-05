@@ -106,6 +106,8 @@ def test_live_streaming_and_regime_shift():
     assert tick.regime_shifted is True
     assert len(tick.new_points) == 10
     assert len(tick.new_events) >= 1
+    assert tick.structural_health is not None
+    assert tick.structural_health.max_z_score >= 2.0
     assert session.analysis.overview.rows == prev_rows + 10
 
 
@@ -133,6 +135,8 @@ def test_fastapi_endpoints_and_custom_csv_upload():
     s_risks = [pt["risk_pct"] for pt in curves["Spindle_Load"]]
     assert (max(p_risks) - min(p_risks)) < 1.0
     assert (max(s_risks) - min(s_risks)) > 20.0
+    assert data["structural_health"] is not None
+    assert len(data["structural_health"]["nodes"]) >= 1
 
     r_sim = client.post(
         "/api/simulate",
@@ -151,6 +155,12 @@ def test_fastapi_endpoints_and_custom_csv_upload():
     rec_json = r_rec.json()
     assert "predicted to reduce failure probability" in rec_json["headline"]
     assert rec_json["oracle_verification"] is not None
+    ko = rec_json["naive_ml_knockout"]
+    assert ko is not None
+    assert ko["node_id"] in {"Power_Draw", "Alarm_Rate"}
+    assert ko["naive_predicted_prob"] < 0.45
+    assert ko["actual_causal_prob"] >= 0.85
+    assert ko["oracle_post_prob"] is not None and ko["oracle_post_prob"] >= 0.85
 
     # Custom CSV upload flow
     csv_lines = ["timestamp,sensor_a,sensor_b,event_flag,fail"]

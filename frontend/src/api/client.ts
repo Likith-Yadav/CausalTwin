@@ -9,6 +9,7 @@ import type {
   RecommendationResponse,
   RootCauseAttribution,
   StreamTickResponse,
+  StructuralHealthSummary,
 } from "../types/causal";
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -72,6 +73,7 @@ export async function fetchStateAtStep(
   failure_prob: number;
   root_cause_attribution?: RootCauseAttribution[];
   sensitivity_curves?: Record<string, DoseResponsePoint[]>;
+  structural_health?: StructuralHealthSummary | null;
 }> {
   return apiJson(`/api/datasets/${encodeURIComponent(dataset_id)}/state/${step_index}`);
 }

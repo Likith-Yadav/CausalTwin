@@ -369,6 +369,7 @@ def run_full_pipeline(
         observed_state=incident_state,
         n_points=15,
     )
+    structural_health = scm.compute_structural_drift(incident_state)
 
     analysis = FullAnalysisResponse(
         overview=overview,
@@ -385,6 +386,7 @@ def run_full_pipeline(
         healthy_state=healthy_state,
         root_cause_attribution=root_cause_attribution,
         sensitivity_curves=sensitivity_curves,
+        structural_health=structural_health,
     )
 
     state = TwinSessionState(
@@ -441,6 +443,8 @@ def advance_stream_tick(
             )
         )
 
+    pre_shock_scm = state.scm
+    shocked_intermediate = False
     for b in range(batch_size):
         row_dict: dict[str, Any] = {
             "timestamp": (last_ts + timedelta(minutes=2 * (b + 1))).isoformat()
@@ -455,7 +459,11 @@ def advance_stream_tick(
             if mech and mech.parents:
                 base_pred = state.scm.predict_mechanism(col, cur_state)
                 noise = float(rng.normal(0, max(0.02, mech.residual_std * 0.75)))
-                val = 0.25 * cur_state[col] + 0.75 * base_pred + noise
+                if trigger_regime_shift and b >= batch_size - 3 and not meta.actionable and meta.kind == "telemetry" and not shocked_intermediate:
+                    shocked_intermediate = True
+                    val = base_pred + max(0.35, mech.residual_std * 3.6) + float(rng.normal(0, max(0.02, mech.residual_std * 0.25)))
+                else:
+                    val = 0.25 * cur_state[col] + 0.75 * base_pred + noise
             else:
                 shock = 0.0
                 if trigger_regime_shift and meta.kind == "event":
@@ -468,6 +476,9 @@ def advance_stream_tick(
             val = float(np.clip(val, meta.min_val, meta.max_val))
             cur_state[col] = val
             row_dict[col] = round(val, 3)
+
+        if b >= batch_size - 3:
+            shocked_intermediate = False
 
         p_fail = state.scm.predict_target_prob(cur_state)
         row_dict[bundle.target_node] = int(rng.random() < p_fail)
@@ -520,6 +531,8 @@ def advance_stream_tick(
     latest_state = {c: float(new_df[c].iloc[-1]) for c in disc_upd["cols"]}
     latest_prob = state.scm.predict_target_prob(latest_state)
     state.analysis.overview.current_failure_prob = round(latest_prob, 4)
+    structural_health = pre_shock_scm.compute_structural_drift(latest_state)
+    state.analysis.structural_health = structural_health
 
     new_points: list[dict[str, Any]] = []
     for offset, r in enumerate(new_rows):
@@ -541,4 +554,5 @@ def advance_stream_tick(
         weakened_edge_keys=weakened,
         latest_failure_prob=round(latest_prob, 4),
         alert_message=shift_note,
+        structural_health=structural_health,
     )

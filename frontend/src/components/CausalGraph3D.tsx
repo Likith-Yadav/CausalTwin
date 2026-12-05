@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Box, Compass, Eye, Layers, Pause, Play, RotateCcw } from "lucide-react";
+import { Box, Compass, Eye, Layers, Pause, Play, RotateCcw, Zap } from "lucide-react";
 import { SEMANTIC } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 import type {
@@ -10,6 +10,8 @@ import type {
   NodeInterventionDelta,
   NodeMetadata,
   PrunedEdgeLog,
+  RootCauseAttribution,
+  StructuralHealthSummary,
 } from "../types/causal";
 import type { GraphMode } from "./CausalGraphCanvas";
 
@@ -31,6 +33,8 @@ interface CausalGraph3DProps {
   emergingEdgeKeys?: string[];
   pruneAnimStep?: number;
   isFullscreen?: boolean;
+  rootCauseAttribution?: RootCauseAttribution[];
+  structuralHealth?: StructuralHealthSummary | null;
 }
 
 interface Vec3 {
@@ -46,7 +50,7 @@ function compute3DSpatialPositions(
   edges: CausalEdge[],
   targetNode: string,
   explodeDepth: boolean
-): Record<string, Vec3> {
+): { positions: Record<string, Vec3>; depths: Record<string, number>; maxDepth: number } {
   const nodeIds = nodes.map((n) => n.id);
   const metaMap = new Map(nodes.map((n) => [n.id, n]));
   const parents = new Map<string, string[]>();
@@ -149,7 +153,12 @@ function compute3DSpatialPositions(
     });
   });
 
-  return out;
+  const depthObj: Record<string, number> = {};
+  nodeIds.forEach((id) => {
+    depthObj[id] = depth.get(id) ?? 0;
+  });
+
+  return { positions: out, depths: depthObj, maxDepth };
 }
 
 function createStarTexture(): THREE.CanvasTexture {
@@ -203,6 +212,8 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
   emergingEdgeKeys = [],
   pruneAnimStep = -1,
   isFullscreen = false,
+  rootCauseAttribution = [],
+  structuralHealth = null,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -212,6 +223,7 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
   const [explodeDepth, setExplodeDepth] = useState<boolean>(false);
+  const [shockwaveActive, setShockwaveActive] = useState<boolean>(false);
   const [showHudTags, setShowHudTags] = useState<boolean>(true);
   const [camPreset, setCamPreset] = useState<"stage" | "angle" | "top" | "side">("stage");
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -219,6 +231,8 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
 
   const autoOrbitRef = useRef(autoOrbit);
   autoOrbitRef.current = autoOrbit;
+  const shockwaveRef = useRef(shockwaveActive);
+  shockwaveRef.current = shockwaveActive;
   const showHudTagsRef = useRef(showHudTags);
   showHudTagsRef.current = showHudTags;
   const onSelectNodeRef = useRef(onSelectNode);
@@ -226,10 +240,27 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
   const onSelectEdgeRef = useRef(onSelectEdge);
   onSelectEdgeRef.current = onSelectEdge;
 
-  const posMap = useMemo(
+  const spatialLayout = useMemo(
     () => compute3DSpatialPositions(nodes, causalEdges, targetNode, explodeDepth),
     [nodes, causalEdges, targetNode, explodeDepth]
   );
+  const posMap = spatialLayout.positions;
+  const depthMap = spatialLayout.depths;
+  const maxTopoDepth = spatialLayout.maxDepth;
+
+  const blameMap = useMemo(() => {
+    const m: Record<string, RootCauseAttribution> = {};
+    rootCauseAttribution.forEach((r) => (m[r.node_id] = r));
+    return m;
+  }, [rootCauseAttribution]);
+
+  const driftMap = useMemo(() => {
+    const m: Record<string, number> = {};
+    (structuralHealth?.nodes || []).forEach((dn) => {
+      if (dn.status !== "nominal") m[dn.node_id] = dn.z_score;
+    });
+    return m;
+  }, [structuralHealth]);
 
   const deltaMap = useMemo(() => {
     const m: Record<string, NodeInterventionDelta> = {};
@@ -269,6 +300,8 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
         beaconMat: THREE.MeshBasicMaterial;
         isTargetPayoff: boolean;
         kind: NodeMetadata["kind"];
+        baseEmissive: number;
+        depth: number;
       }
     >
   >({});
@@ -544,6 +577,7 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       if (!p) return;
       const th = getNodeTheme(n);
       const isInt = n.id in interventions;
+      const d = deltaMap[n.id];
       const isTargetPayoff = n.id === targetNode && isTargetFixed;
 
       const nodeGroup = new THREE.Group();
@@ -667,7 +701,7 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       glowSprite.scale.set(n.kind === "target" ? 3.8 : 2.9, n.kind === "target" ? 3.8 : 2.9, 1);
       scene.add(glowSprite);
 
-      // Vertical Drop Stem + Illuminated Deck Beacon
+      // Vertical Drop Stem + Blame Leverage Pillar + Illuminated Deck Beacon
       const deckY = n.kind === "symptom" || n.kind === "exogenous" || n.kind === "event"
         ? FLOOR_Y + 0.14
         : FLOOR_Y + 0.05;
@@ -683,6 +717,101 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       const stem = new THREE.Mesh(stemGeo, stemMat);
       stem.position.set(p.x, deckY + stemH / 2, p.z);
       scene.add(stem);
+
+      // 3D Causal Blame / Risk Leverage Column (flat pedestal on 0.0pt correlation traps!)
+      const blameInfo = blameMap[n.id];
+      const blamePts = blameInfo?.blame_pts ?? 0;
+      const colFactor =
+        n.kind === "symptom"
+          ? 0.02
+          : n.kind === "target"
+          ? isTargetPayoff
+            ? 0.18
+            : Math.max(0.25, Math.min(0.88, d ? d.after : n.current_value))
+          : isInt
+          ? 0.58
+          : blamePts > 0.5
+          ? Math.max(0.16, Math.min(0.84, blamePts / 48.0))
+          : 0.05;
+      const towerH = Math.max(0.08, stemH * colFactor);
+      const towerGeo = new THREE.CylinderGeometry(
+        n.kind === "symptom" ? 0.36 : 0.22,
+        n.kind === "symptom" ? 0.42 : 0.32,
+        towerH,
+        6
+      );
+      const towerMat = new THREE.MeshBasicMaterial({
+        color: th.num,
+        transparent: true,
+        opacity: n.kind === "symptom" ? 0.12 : isLight ? 0.24 : 0.3,
+      });
+      const towerEdges = new THREE.EdgesGeometry(towerGeo);
+      const towerEdgeMat = new THREE.LineBasicMaterial({
+        color: th.num,
+        transparent: true,
+        opacity: n.kind === "symptom" ? 0.28 : 0.52,
+      });
+      geometries.push(towerGeo, towerEdges);
+      materials.push(towerMat, towerEdgeMat);
+      const towerMesh = new THREE.Mesh(towerGeo, towerMat);
+      towerMesh.position.set(p.x, deckY + towerH / 2, p.z);
+      const towerCage = new THREE.LineSegments(towerEdges, towerEdgeMat);
+      towerCage.position.copy(towerMesh.position);
+      scene.add(towerMesh, towerCage);
+
+      // Observed vs Counterfactual "Ghost Twin" Wireframe Core when do(X) saves the Target
+      if (isTargetPayoff && d) {
+        const gx = p.x - 1.55;
+        const gy = p.y + 1.45;
+        const gz = p.z - 0.95;
+        const ghostGeo = new THREE.IcosahedronGeometry(0.76, 1);
+        const ghostWireGeo = new THREE.EdgesGeometry(ghostGeo);
+        const ghostMat = new THREE.LineBasicMaterial({
+          color: SEMANTIC.trap.numHex,
+          transparent: true,
+          opacity: isLight ? 0.78 : 0.62,
+        });
+        const ghostFillMat = new THREE.MeshBasicMaterial({
+          color: SEMANTIC.trap.numHex,
+          transparent: true,
+          opacity: isLight ? 0.14 : 0.12,
+          depthWrite: false,
+        });
+        const ghostMesh = new THREE.LineSegments(ghostWireGeo, ghostMat);
+        const ghostInner = new THREE.Mesh(ghostGeo, ghostFillMat);
+        ghostMesh.position.set(gx, gy, gz);
+        ghostInner.position.set(gx, gy, gz);
+        spinningParts.push({ mesh: ghostMesh, speed: 0.22 }, { mesh: ghostInner, speed: 0.22 });
+
+        const bridgeGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(gx, gy, gz),
+          new THREE.Vector3(p.x, p.y, p.z),
+        ]);
+        const bridgeMat = new THREE.LineBasicMaterial({
+          color: SEMANTIC.mitigator.numHex,
+          transparent: true,
+          opacity: 0.78,
+        });
+        geometries.push(ghostGeo, ghostWireGeo, bridgeGeo);
+        materials.push(ghostMat, ghostFillMat, bridgeMat);
+        scene.add(ghostMesh, ghostInner, new THREE.Line(bridgeGeo, bridgeMat));
+      }
+
+      // Structural Drift Alert Ring in 3D when mechanism z >= 2.0 sigma
+      if (driftMap[n.id]) {
+        const dRingGeo = new THREE.TorusGeometry(1.06, 0.045, 10, 40);
+        const dRingMat = new THREE.MeshBasicMaterial({
+          color: SEMANTIC.event.numHex,
+          transparent: true,
+          opacity: 0.88,
+        });
+        geometries.push(dRingGeo);
+        materials.push(dRingMat);
+        const dRing = new THREE.Mesh(dRingGeo, dRingMat);
+        dRing.rotation.x = Math.PI / 2;
+        nodeGroup.add(dRing);
+        gyroscopeRings.push({ mesh: dRing, rx: 0.5, ry: 1.1 });
+      }
 
       const beaconMat = new THREE.MeshBasicMaterial({
         color: th.num,
@@ -735,6 +864,8 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
         beaconMat,
         isTargetPayoff,
         kind: n.kind,
+        baseEmissive: isInt || isTargetPayoff || n.kind === "target" ? 0.62 : 0.34,
+        depth: depthMap[n.id] ?? 0,
       };
     });
 
@@ -975,6 +1106,17 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
         p.mesh.position.copy(p.curve.getPoint(p.offset));
       });
 
+      if (shockwaveRef.current) {
+        const waveDepth = (elapsed * 1.35) % (maxTopoDepth + 1.4);
+        Object.entries(nodeVisualRefs.current).forEach(([nid, vr]) => {
+          const hit = Math.max(0, 1 - Math.abs(waveDepth - vr.depth) / 0.85);
+          const blocked = isTargetFixed && nid === targetNode;
+          vr.coreMat.emissiveIntensity = blocked
+            ? vr.baseEmissive
+            : vr.baseEmissive + hit * 1.25;
+        });
+      }
+
       renderer.render(scene, camera);
 
       // Update pixel-sharp screen-projected HTML HUD tags directly via DOM refs (0 React re-renders)
@@ -1026,6 +1168,11 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
     interventions,
     explodeDepth,
     isLight,
+    depthMap,
+    blameMap,
+    driftMap,
+    maxTopoDepth,
+    isTargetFixed,
   ]);
 
   // Trigger resize smoothly when entering/exiting fullscreen
@@ -1263,6 +1410,20 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
 
         <button
           type="button"
+          onClick={() => setShockwaveActive((s) => !s)}
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+            shockwaveActive
+              ? "bg-amber-500/25 text-amber-200"
+              : "text-[#CBD5E1] hover:text-[#F4F4F0]"
+          }`}
+          title="Replay topological causal shockwave latency across layers"
+        >
+          <Zap className="h-3.5 w-3.5" />
+          <span>Shockwave</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setShowHudTags((v) => !v)}
           className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
             showHudTags ? "text-emerald-300" : "text-[#94A3B8] hover:text-[#F4F4F0]"
@@ -1300,7 +1461,22 @@ export const CausalGraph3D: React.FC<CausalGraph3DProps> = ({
       <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-full border border-[#262928] bg-[#131514]/95 px-3.5 py-1.5 text-xs text-[#CBD5E1] backdrop-blur-md">
         <Compass className="h-3.5 w-3.5 text-indigo-400" />
         <span>
-          <strong className="text-[#F4F4F0]">Spatial 3D Twin</strong> · Gyroscope = Target · Hex Rotor = Lever · Foreground Rose Deck = Quarantined Traps
+          {shockwaveActive ? (
+            isTargetFixed ? (
+              <strong className="text-emerald-300">
+                Wavefront Active · Mitigated by do(X) Surgery + Ghost Twin Diff
+              </strong>
+            ) : (
+              <strong className="text-amber-300">
+                Shockwave Active · Tracing Causal Latency Across 3D Layers
+              </strong>
+            )
+          ) : (
+            <>
+              <strong className="text-[#F4F4F0]">Spatial 3D Twin</strong> · Floor Towers = Blame · 0pt Traps = Foreground Deck
+              {isTargetFixed ? " · Crimson Wireframe = Pre-Fix Ghost" : ""}
+            </>
+          )}
         </span>
       </div>
     </div>

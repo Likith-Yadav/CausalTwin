@@ -160,6 +160,38 @@ export interface DoseResponsePoint {
   delta_pts: number;
 }
 
+export interface StructuralDriftNode {
+  node_id: string;
+  label: string;
+  unit: string;
+  actual: number;
+  expected: number;
+  residual_std: number;
+  z_score: number;
+  status: "nominal" | "elevated" | "drift";
+}
+
+export interface StructuralHealthSummary {
+  overall_status: "nominal" | "elevated" | "drift";
+  max_z_score: number;
+  summary: string;
+  nodes: StructuralDriftNode[];
+}
+
+export interface NaiveMLKnockout {
+  node_id: string;
+  label: string;
+  unit: string;
+  current_value: number;
+  naive_recommended_value: number;
+  pct_change: number;
+  naive_corr: number;
+  naive_predicted_prob: number;
+  actual_causal_prob: number;
+  oracle_post_prob?: number | null;
+  summary: string;
+}
+
 export interface FullAnalysisResponse {
   overview: DatasetOverview;
   nodes: NodeMetadata[];
@@ -175,6 +207,7 @@ export interface FullAnalysisResponse {
   healthy_state: Record<string, number>;
   root_cause_attribution?: RootCauseAttribution[];
   sensitivity_curves?: Record<string, DoseResponsePoint[]>;
+  structural_health?: StructuralHealthSummary | null;
 }
 
 export interface NodeInterventionDelta {
@@ -265,6 +298,7 @@ export interface RecommendationResponse {
   ineffective_traps: TrapComparison[];
   optimization_trace: string[];
   oracle_verification?: OracleVerification | null;
+  naive_ml_knockout?: NaiveMLKnockout | null;
 }
 
 export interface PresetItem {
@@ -338,4 +372,5 @@ export interface StreamTickResponse {
   weakened_edge_keys: string[];
   latest_failure_prob: number;
   alert_message: string | null;
+  structural_health?: StructuralHealthSummary | null;
 }
